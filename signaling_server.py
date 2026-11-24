@@ -344,6 +344,15 @@ async def handle_register(websocket, user_id, data):
         await safe_send(websocket, kicked_payload(event_pin))
         event_pin = ""
 
+    # Vừa nhập PIN / quét QR (verify_event): mã phải là sự kiện đã có chủ sự kiện tạo, nhập đại
+    # thì từ chối. Kết nối lại (không kèm verify_event) vẫn cho vào để server khởi động lại
+    # (mất file trạng thái) không đá những người đang ở trong sự kiện.
+    if event_pin and data.get("verify_event") and not data.get("is_organizer") \
+            and not (events.get(event_pin) or {}).get("admin_code"):
+        print(f"[{new_user_id}] nhập mã sự kiện không tồn tại: {event_pin}")
+        await safe_send(websocket, json.dumps({"type": "event_not_found", "event_pin": event_pin}))
+        event_pin = ""
+
     # Chủ sự kiện phải chứng minh bằng mã quản trị; sai mã thì vào như người thường
     is_organizer = False
     if data.get("is_organizer") and event_pin:

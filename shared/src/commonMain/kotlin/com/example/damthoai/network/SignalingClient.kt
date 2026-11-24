@@ -89,6 +89,8 @@ sealed class SignalingEvent {
     data class Kicked(val eventPin: String, val byName: String) : SignalingEvent()
     /** Server không công nhận mình là chủ sự kiện: [reason] "bad_code" / "revoked". */
     data class OrganizerDenied(val eventPin: String, val reason: String) : SignalingEvent()
+    /** Mã PIN [eventPin] vừa nhập/quét không thuộc sự kiện nào trên server. */
+    data class EventNotFound(val eventPin: String) : SignalingEvent()
     /** Danh mục phòng ban chủ sự kiện đã lưu trên server cho sự kiện [eventPin]. */
     data class CatalogReceived(val eventPin: String, val catalog: List<CatalogEntry>) : SignalingEvent()
 }
@@ -282,6 +284,11 @@ class SignalingClient(
                     _events.emit(SignalingEvent.OrganizerDenied(msg.eventPin.orEmpty(), msg.reason.orEmpty()))
                 }
 
+                SignalingType.EVENT_NOT_FOUND -> {
+                    val msg = json.decodeFromString(NoticeMessage.serializer(), jsonStr)
+                    _events.emit(SignalingEvent.EventNotFound(msg.eventPin.orEmpty()))
+                }
+
                 SignalingType.PTT -> {
                     val ptt = json.decodeFromString(PttMessage.serializer(), jsonStr)
                     val sender = ptt.senderId
@@ -332,6 +339,11 @@ class SignalingClient(
      * Cập nhật hồ sơ đăng ký (đổi tên, vai trò, sự kiện) và gửi lại ngay nếu đang kết nối.
      * Nếu đang kết nối tới máy chủ khác hoặc chưa kết nối thì chỉ lưu lại để dùng ở lần kết nối sau.
      */
+    /** Chỉ thay hồ sơ dùng cho lần kết nối lại sau, không gửi gì lên server. */
+    fun replaceStoredRegistration(registration: RegisterMessage) {
+        currentRegistration = registration
+    }
+
     fun updateRegistration(registration: RegisterMessage) {
         currentRegistration = registration
         if (isConnected()) {

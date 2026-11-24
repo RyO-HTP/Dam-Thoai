@@ -50,6 +50,8 @@ object SignalingType {
     const val KICKED = "kicked"
     /** Server không công nhận máy này là chủ sự kiện (sai mã quản trị / quyền đã chuyển máy khác). */
     const val ORGANIZER_DENIED = "organizer_denied"
+    /** Server báo: mã PIN vừa nhập/quét không thuộc sự kiện nào (nhập sai / nhập đại). */
+    const val EVENT_NOT_FOUND = "event_not_found"
 }
 
 /**
@@ -144,7 +146,10 @@ data class RegisterMessage(
     val catalog: List<CatalogEntry>? = null,
     /** true khi đang "Khôi phục bằng mã quản trị" trên máy mới (máy cũ sẽ mất quyền). */
     @SerialName("restore")
-    val restore: Boolean = false
+    val restore: Boolean = false,
+    /** true khi vừa nhập PIN / quét QR: server kiểm tra mã có phải sự kiện thật không. */
+    @SerialName("verify_event")
+    val verifyEvent: Boolean = false
 )
 
 /**

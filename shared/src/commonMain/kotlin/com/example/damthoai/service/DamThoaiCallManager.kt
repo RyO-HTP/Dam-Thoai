@@ -163,7 +163,17 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     /** Chủ sự kiện đã xoá máy này khỏi sự kiện (UI chuyển sang màn "Bạn đã bị xoá"). */
     private val _kicked = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 1)
     val kicked: SharedFlow<String> = _kicked.asSharedFlow()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun consumeKicked() = _kicked.resetReplayCache()
+
+    // Vừa nhập PIN / quét QR: chờ server xác nhận mã là sự kiện thật (nhập đại thì bị từ chối)
+    private var verifyingJoin = false
+
+    /** Server báo mã PIN vừa nhập không thuộc sự kiện nào (UI chuyển sang màn "Không vào được kênh"). */
+    private val _joinRejected = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 1)
+    val joinRejected: SharedFlow<String> = _joinRejected.asSharedFlow()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun consumeJoinRejected() = _joinRejected.resetReplayCache()
 
     /** Danh mục nhóm/phòng ban của sự kiện hiện tại (chủ sự kiện dùng để tạo QR, chuyển người). */
     private val _catalog = MutableStateFlow(AppStartPrefs.getCatalog() ?: TeamChannels.DEFAULT_GROUPS)
@@ -273,6 +283,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     ) {
         // Khôi phục quyền trên máy mới: báo server chuyển quyền chủ sự kiện sang máy này
         restoring = restore && asOrganizer
+        // Người thường vào bằng PIN/QR: server kiểm tra mã có tồn tại (chủ sự kiện thì tự tạo)
+        verifyingJoin = !asOrganizer
         val previousPin = AppStartPrefs.getEventPin()
         AppStartPrefs.setEventPin(pin)
         AppStartPrefs.setOrganizer(asOrganizer)
@@ -386,6 +398,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             },
             adminCode = if (organizer) AppStartPrefs.getAdminCode().ifBlank { null } else null,
             restore = organizer && restoring,
+            verifyEvent = !organizer && verifyingJoin,
             // Chỉ gửi danh mục khi chủ sự kiện đã tự sửa (chưa sửa thì giữ bản đang có trên server)
             catalog = if (organizer) {
                 AppStartPrefs.getCatalog()?.map { CatalogEntry(it.id, it.name) }
@@ -573,6 +586,15 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                 _kicked.tryEmit(event.byName)
             }
 
+            is SignalingEvent.EventNotFound -> {
+                if (event.eventPin != AppStartPrefs.getEventPin() || !verifyingJoin) return
+                Log.w(TAG, "Mã sự kiện ${event.eventPin} không tồn tại trên server")
+                verifyingJoin = false
+                leaveEvent()
+                AppStartPrefs.setEventPin("")
+                _joinRejected.tryEmit(event.eventPin)
+            }
+
             is SignalingEvent.OrganizerDenied -> {
                 if (event.eventPin != AppStartPrefs.getEventPin() || !AppStartPrefs.isOrganizer()) return
                 dropToMember()
@@ -602,6 +624,12 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             is SignalingEvent.EventInfoReceived -> {
                 val myPin = AppStartPrefs.getEventPin()
                 if (event.eventPin != myPin) return
+                if (verifyingJoin) {
+                    // Server đã nhận mã: kết nối lại về sau không cần kiểm tra nữa (server khởi động
+                    // lại mất dữ liệu sự kiện cũng không đá người đang ở trong sự kiện)
+                    verifyingJoin = false
+                    signalingClient.replaceStoredRegistration(buildRegistration(AppStartPrefs.getUserId()))
+                }
                 if (event.found && event.eventName.isNotBlank()) {
                     Log.d(TAG, "Tên sự kiện từ ban tổ chức: ${event.eventName}")
                     AppStartPrefs.setEventName(event.eventName)

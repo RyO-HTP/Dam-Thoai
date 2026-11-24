@@ -112,6 +112,17 @@ fun AppNavHost(
         }
     }
 
+    // Nhập đại / nhập sai mã: server báo không có sự kiện này → màn "Không vào được kênh"
+    LaunchedEffect(callManager) {
+        callManager.joinRejected.collect {
+            callManager.consumeJoinRejected()
+            AppToast.show("Mã sự kiện không tồn tại. Vui lòng kiểm tra lại.")
+            navController.navigate(AppRoute.JoinError.route) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
+
     // Giành lượt nói: báo "kênh đang bận", "bị chen ngang", "hết giờ nói" ở mọi màn hình
     LaunchedEffect(callManager) {
         callManager.floorNotices.collect { AppToast.show(it) }
