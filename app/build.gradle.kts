@@ -27,8 +27,23 @@ android {
         }
     }
 
+    // Khoá ký bản release: đặt trong ~/.gradle/gradle.properties (KHÔNG commit mật khẩu vào repo).
+    // Thiếu thì bản release build ra chưa ký (app-release-unsigned.apk).
+    val releaseKeystore = (project.findProperty("DAMTHOAI_KEYSTORE_FILE") as String?)?.let { file(it) }
+    signingConfigs {
+        if (releaseKeystore != null && releaseKeystore.exists()) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = project.findProperty("DAMTHOAI_KEYSTORE_PASSWORD") as String?
+                keyAlias = project.findProperty("DAMTHOAI_KEY_ALIAS") as String?
+                keyPassword = project.findProperty("DAMTHOAI_KEY_PASSWORD") as String?
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
