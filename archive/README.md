@@ -8,6 +8,7 @@ Thư mục này giữ lại bài làm của nhóm để tham khảo, **không ch
 |---|---|---|
 | `backend-tv5/` | Server Go của TV5 (Tuần 1-4: signaling, API sự kiện/kênh, sinh QR, giành lượt nói) | Giao thức chỉ có `register`, `offer`, `webrtc_config`, không khớp các tin app gửi (`floor_request`, `set_seat`, `kick`, ...). `go build ./...` vẫn chạy được. |
 | `server.js` | Server signaling bằng Node (cổng 8080) | Bản thử, app không kết nối tới. |
-| `api.js`, `package.json`, `package-lock.json` | Cấp token LiveKit (Express) | App không dùng LiveKit. |
+
+API cấp token LiveKit (`api.js`) đã được xoá vì chứa khoá ghi thẳng trong code và app không dùng LiveKit.
 
 Nếu sau này muốn dùng lại phần nào, chuyển nó ra khỏi `archive/` và nối vào app.
