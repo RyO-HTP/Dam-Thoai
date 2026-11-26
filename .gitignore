@@ -27,3 +27,8 @@ xcuserdata/
 server_state.json
 server_state.json.tmp
 .superpowers/
+
+# Biến môi trường chứa tài khoản bí mật (mẫu nằm ở .env.example)
+.env
+.env.*
+!.env.example

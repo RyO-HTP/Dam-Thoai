@@ -6,7 +6,7 @@
 - **Máy chủ Signaling**: `signaling_server.py` (Python, WebSocket, cổng 8765). Máy chủ chỉ giúp các máy tìm nhau và giành lượt nói, **âm thanh không đi qua máy chủ**.
 - **iOS** (đang làm): xem [`iosApp/README.md`](iosApp/README.md).
 
-> Bản đang phát triển nằm ở nhánh **`backup`**. Hãy clone và làm việc trên nhánh này.
+> Bản đang phát triển nằm ở nhánh **`main`** của repo này.
 
 ## Cấu trúc thư mục
 
@@ -33,13 +33,12 @@
 
 ### Mở và chạy bằng Android Studio
 
-1. Clone repo và chuyển sang nhánh `backup`:
+1. Clone repo:
    ```bash
-   git clone https://github.com/RyO-HTP/Ung_dung_dam_thoai.git
-   cd Ung_dung_dam_thoai
-   git checkout backup
+   git clone https://github.com/RyO-HTP/Dam-Thoai.git
+   cd Dam-Thoai
    ```
-2. Android Studio → **File › Open** → chọn thư mục `Ung_dung_dam_thoai`. Chờ Gradle sync xong (lần đầu tải thư viện khá lâu).
+2. Android Studio → **File › Open** → chọn thư mục `Dam-Thoai`. Chờ Gradle sync xong (lần đầu tải thư viện khá lâu).
 3. Cắm điện thoại, chọn cấu hình **app**, bấm **Run ▶**.
 4. Lần đầu mở app, cấp quyền **Micro**, **Thông báo**, **Camera** (quét QR) khi được hỏi.
 
@@ -102,17 +101,23 @@ Kiểm tra server còn sống: mở `http://<IP>:8765/healthz` trên trình duy�
 
 ### Cách B: deploy lên Render (dùng được qua 4G)
 
-Repo đã có sẵn `render.yaml` (gói miễn phí, vùng Singapore, deploy từ nhánh `backup`).
+Repo đã có sẵn `render.yaml` (gói miễn phí, vùng Singapore, deploy từ nhánh `main`).
 
 1. Đăng nhập [Render](https://render.com) → **New › Blueprint** → chọn repo này.
-2. Render đọc `render.yaml` và tạo dịch vụ `damthoai-signaling`. Mỗi lần push lên nhánh `backup`, Render tự deploy lại.
+2. Render đọc `render.yaml` và tạo dịch vụ `damthoai-signaling`. Mỗi lần push lên nhánh `main`, Render tự deploy lại.
+   Lần tạo đầu, Render hỏi `TURN_USERNAME` và `TURN_CREDENTIAL`: điền tài khoản TURN (xem mục dưới).
 3. Lấy địa chỉ dịch vụ (dạng `https://<tên>.onrender.com`), đổi thành `wss://<tên>.onrender.com` và điền vào `damthoai.cloudSignalingUrl` trong `gradle.properties`, rồi build lại app.
 
 Lưu ý: gói miễn phí của Render **ngủ sau khoảng 15 phút không có ai dùng**, lần kết nối đầu tiên sau đó có thể chờ tới gần 1 phút. App đã tự chờ và tự gửi tín hiệu giữ máy chủ thức khi đang dùng.
 
 ### Máy chủ TURN
 
-Khi hai máy không nói chuyện trực tiếp được (4G, mạng khác nhau), âm thanh đi qua máy chủ TURN cấu hình trong `webrtc_config.py` (hiện dùng Metered). Nếu đổi tài khoản TURN, sửa file này rồi khởi động lại server.
+Khi hai máy không nói chuyện trực tiếp được (4G, mạng khác nhau), âm thanh đi qua máy chủ TURN (hiện dùng Metered). Tài khoản TURN **không ghi trong code**, mà đặt qua biến môi trường `TURN_USERNAME` và `TURN_CREDENTIAL`:
+
+- Trên Render: **Environment** của dịch vụ `damthoai-signaling`.
+- Chạy trên máy tính: chép `.env.example` thành `.env` rồi điền vào (file `.env` không được commit).
+
+Thiếu tài khoản thì server chỉ gửi STUN: cùng mạng vẫn gọi được, khác mạng có thể không nối được.
 
 ## 3. Thử nhanh với 2 điện thoại
 
@@ -127,5 +132,5 @@ Khi hai máy không nói chuyện trực tiếp được (4G, mạng khác nhau)
 |---|---|
 | Gradle báo lỗi phiên bản Java | Android Studio › Settings › Build Tools › Gradle › **Gradle JDK** chọn JDK 17 trở lên |
 | App báo không tìm thấy máy chủ | Kiểm tra cùng Wi-Fi, tường lửa Windows, hoặc nhập thẳng `ws://<IP>:8765` |
-| Vào được sự kiện nhưng không nghe tiếng | Kiểm tra quyền Micro; nếu khác mạng thì kiểm tra tài khoản TURN trong `webrtc_config.py` |
+| Vào được sự kiện nhưng không nghe tiếng | Kiểm tra quyền Micro; nếu khác mạng thì kiểm tra biến `TURN_USERNAME` / `TURN_CREDENTIAL` |
 | Lần đầu kết nối đám mây rất lâu | Render đang ngủ, chờ khoảng 1 phút |
