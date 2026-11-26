@@ -1,12 +1,9 @@
 package com.example.damthoai.ui.channels
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,223 +15,150 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.damthoai.resources.*
 import com.example.damthoai.data.Channel
-import com.example.damthoai.ui.components.DamThoaiBackground
-import com.example.damthoai.ui.components.KitSwitch
-import com.example.damthoai.ui.theme.AccentAmber
-import com.example.damthoai.ui.theme.AccentCyan
+import com.example.damthoai.ui.components.AvatarCircle
+import com.example.damthoai.ui.components.ChannelBadge
+import com.example.damthoai.ui.components.IosGroup
+import com.example.damthoai.ui.components.IosRow
+import com.example.damthoai.ui.components.IosSectionHeader
+import com.example.damthoai.ui.components.IosType
 import com.example.damthoai.ui.theme.DamThoaiTheme
-import com.example.damthoai.ui.theme.DamType
-import com.example.damthoai.ui.theme.DangerText
-import com.example.damthoai.ui.theme.GlassBorder
-import com.example.damthoai.ui.theme.GlassSheetShape
-import com.example.damthoai.ui.theme.IconBoxBg
+import com.example.damthoai.ui.theme.Pal
 import com.example.damthoai.ui.theme.Scrim
-import com.example.damthoai.ui.theme.SheetBg
-import com.example.damthoai.ui.theme.TextPrimary
-import com.example.damthoai.ui.theme.TextSecondary
+import com.example.damthoai.ui.theme.channelColor
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
+/** Menu khi nhấn giữ một kênh: tắt tiếng, âm lượng, ai đang trong kênh, rời kênh. */
 @Composable
 fun ChannelMenuSheet(
     channelItem: ChannelItemUiState,
     onDismiss: () -> Unit,
     onToggleMute: (Boolean) -> Unit,
     onLeaveChannel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onVolumeChange: (Float) -> Unit = {}
 ) {
-    val channelIcon = when (channelItem.channel.id) {
-        "ch_01" -> Res.drawable.ic_crown
-        "ch_02" -> Res.drawable.ic_stage
-        else -> Res.drawable.ic_shield
-    }
-    val channelIconTint = if (channelItem.channel.id == "ch_01") AccentAmber else TextPrimary
-
+    val color = channelColor(channelItem.channel.id)
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Scrim)
-            .clickable(onClick = onDismiss),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(GlassSheetShape)
-                .background(SheetBg)
-                .border(1.dp, GlassBorder, GlassSheetShape)
-                .clickable {}
+                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                .background(Pal.groupedBg)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+                .padding(top = 8.dp, bottom = 16.dp)
         ) {
             Box(
                 Modifier
                     .align(Alignment.CenterHorizontally)
-                    .size(width = 44.dp, height = 5.dp)
+                    .size(width = 36.dp, height = 5.dp)
                     .clip(CircleShape)
-                    .background(TextSecondary.copy(alpha = 0.5f))
+                    .background(Pal.tertiaryLabel)
             )
-            Spacer(Modifier.height(18.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(IconBoxBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(channelIcon),
-                        contentDescription = null,
-                        tint = channelIconTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        channelItem.channel.name,
-                        color = TextPrimary,
-                        style = DamType.Heading18
-                    )
-                    Text(
-                        "${channelItem.members.size} người đang trong kênh",
-                        color = TextSecondary,
-                        style = DamType.Body
-                    )
-                }
-            }
-
-            // Danh sách ai đang trong kênh
-            Spacer(Modifier.height(16.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (channelItem.members.isEmpty()) {
-                    Text("Chưa có ai online trong kênh", color = TextSecondary, style = DamType.Body)
-                }
-                channelItem.members.forEach { member -> ChannelMemberRow(member) }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleMute(!channelItem.isMuted) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_vol),
-                    contentDescription = null,
-                    tint = AccentCyan,
-                    modifier = Modifier.size(24.dp)
-                )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChannelBadge(channelItem.channel.name, color, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "Tắt nghe kênh này",
-                        color = TextPrimary,
-                        style = DamType.Heading16
-                    )
-                    Text(
-                        "Vẫn ở trong kênh nhưng không nghe âm thanh",
-                        color = TextSecondary,
-                        style = DamType.Body
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                KitSwitch(
-                    checked = channelItem.isMuted,
-                    onCheckedChange = onToggleMute
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onLeaveChannel),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_x),
-                    contentDescription = null,
-                    tint = DangerText,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(
-                        "Rời kênh",
-                        color = DangerText,
-                        style = DamType.Heading16
-                    )
-                    Text(
-                        "Muốn vào lại phải quét QR hoặc nhập PIN",
-                        color = TextSecondary,
-                        style = DamType.Body
-                    )
+                    Text(channelItem.channel.name, style = IosType.BodySemibold, color = Pal.label)
+                    Text("${channelItem.members.size} người trong kênh", style = IosType.Footnote, color = Pal.secondaryLabel)
                 }
             }
-        }
-    }
-}
+            Spacer(Modifier.height(14.dp))
 
-@Composable
-private fun ChannelMemberRow(member: ChannelMemberUi) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(IconBoxBg)
-                .then(if (member.isTalking) Modifier.border(1.5.dp, AccentCyan, CircleShape) else Modifier),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                member.displayName.trim().take(1).uppercase(),
-                color = TextPrimary,
-                style = DamType.Body.copy(fontSize = 13.sp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                member.displayName + if (member.isMe) " (bạn)" else "",
-                color = TextPrimary,
-                style = DamType.Heading16.copy(fontSize = 14.sp),
-                maxLines = 1
-            )
-            Text(
-                listOf(member.teamRoleTitle, member.roleTitle).filter { it.isNotBlank() }.joinToString(" · "),
-                color = TextSecondary,
-                style = DamType.Body.copy(fontSize = 12.sp),
-                maxLines = 1
-            )
-        }
-        if (member.isTalking) {
-            Text("Đang nói", color = AccentCyan, style = DamType.Body.copy(fontSize = 12.sp))
+            IosGroup {
+                IosRow(
+                    title = "Tắt tiếng kênh này",
+                    trailing = {
+                        Switch(
+                            checked = channelItem.isMuted,
+                            onCheckedChange = onToggleMute,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Pal.green,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = Pal.fill,
+                                uncheckedBorderColor = Color.Transparent
+                            )
+                        )
+                    }
+                )
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Âm lượng", style = IosType.Body, color = Pal.label, modifier = Modifier.weight(1f))
+                        Text(
+                            if (channelItem.isMuted) "Tắt" else "${(channelItem.volume * 100).toInt()}%",
+                            style = IosType.Body,
+                            color = Pal.secondaryLabel
+                        )
+                    }
+                    Slider(
+                        value = if (channelItem.isMuted) 0f else channelItem.volume,
+                        onValueChange = onVolumeChange,
+                        enabled = !channelItem.isMuted,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Pal.tint,
+                            inactiveTrackColor = Pal.fill,
+                            disabledThumbColor = Pal.fill,
+                            disabledActiveTrackColor = Pal.fill,
+                            disabledInactiveTrackColor = Pal.fill,
+                        )
+                    )
+                }
+            }
+
+            IosSectionHeader("Thành viên trong kênh · ${channelItem.members.size}")
+            IosGroup(Modifier.heightIn(max = 240.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (channelItem.members.isEmpty()) {
+                        IosRow(title = "Chưa có ai online trong kênh", titleColor = Pal.secondaryLabel, showDivider = false)
+                    }
+                    channelItem.members.forEachIndexed { index, member ->
+                        IosRow(
+                            title = member.displayName + if (member.isMe) " (bạn)" else "",
+                            subtitle = listOf(member.teamRoleTitle, member.roleTitle).filter { it.isNotBlank() }.joinToString(" · "),
+                            leading = { AvatarCircle(member.displayName, 32.dp) },
+                            value = if (member.isTalking) "Đang nói" else null,
+                            showDivider = index < channelItem.members.lastIndex
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            IosGroup {
+                IosRow(
+                    title = "Rời kênh",
+                    titleColor = Pal.red,
+                    subtitle = "Muốn vào lại phải quét QR hoặc nhập mã",
+                    showDivider = false,
+                    onClick = onLeaveChannel
+                )
+            }
         }
     }
 }
@@ -243,15 +167,11 @@ private fun ChannelMemberRow(member: ChannelMemberUi) {
 @Composable
 private fun ChannelMenuSheetPreview() {
     DamThoaiTheme {
-        DamThoaiBackground {
-            ChannelMenuSheet(
-                channelItem = ChannelItemUiState(
-                    channel = Channel(id = "ch_01", name = "Toàn sự kiện", isDefault = true)
-                ),
-                onDismiss = {},
-                onToggleMute = {},
-                onLeaveChannel = {}
-            )
-        }
+        ChannelMenuSheet(
+            channelItem = ChannelItemUiState(channel = Channel(id = "ch_01", name = "Ban chỉ huy", isDefault = true)),
+            onDismiss = {},
+            onToggleMute = {},
+            onLeaveChannel = {}
+        )
     }
 }

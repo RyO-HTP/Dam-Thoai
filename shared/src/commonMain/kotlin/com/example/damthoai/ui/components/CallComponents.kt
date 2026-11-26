@@ -109,6 +109,9 @@ fun PttButton(
         )
     }
 
+    val pttHighlight = CallPttHighlight
+    val pttMid = CallPttMid
+    val pttEnd = CallPttEnd
     Box(
         modifier = modifier
             .size(size + 84.dp)
@@ -136,9 +139,9 @@ fun PttButton(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0f to CallPttHighlight,
-                                0.55f to CallPttMid,
-                                1f to CallPttEnd
+                                0f to pttHighlight,
+                                0.55f to pttMid,
+                                1f to pttEnd
                             ),
                             center = Offset(this.size.width * 0.35f, this.size.height * 0.30f),
                             radius = this.size.minDimension * 0.9f
@@ -280,6 +283,9 @@ private fun VolumeSlider(
         Modifier
     }
 
+    val trackInactive = com.example.damthoai.ui.theme.CallVolumeInactive
+    val duckedFill = com.example.damthoai.ui.theme.CallDuckedFill
+    val fillBrush = cssGradient(90f, CallVolumeStart, CallVolumeEnd)
     Box(
         modifier = modifier
             .height(40.dp) // Vùng chạm 40dp (thanh hiển thị vẫn 24dp) cho dễ bấm
@@ -298,7 +304,7 @@ private fun VolumeSlider(
             val totalTrackWidth = size.width - inset * 2f
 
             drawRoundRect(
-                color = com.example.damthoai.ui.theme.CallVolumeInactive,
+                color = trackInactive,
                 topLeft = Offset(inset, centerY - radius),
                 size = androidx.compose.ui.geometry.Size(totalTrackWidth, trackHeight),
                 cornerRadius = CornerRadius(radius, radius)
@@ -309,14 +315,14 @@ private fun VolumeSlider(
                 val alpha = (0.55f + 0.45f * clampedValue).coerceIn(0.55f, 1.0f)
                 if (isLocked) {
                     drawRoundRect(
-                        color = com.example.damthoai.ui.theme.CallDuckedFill,
+                        color = duckedFill,
                         topLeft = Offset(inset, centerY - radius),
                         size = androidx.compose.ui.geometry.Size(filledWidth, trackHeight),
                         cornerRadius = CornerRadius(radius, radius)
                     )
                 } else {
                     drawRoundRect(
-                        brush = cssGradient(90f, CallVolumeStart, CallVolumeEnd),
+                        brush = fillBrush,
                         topLeft = Offset(inset, centerY - radius),
                         size = androidx.compose.ui.geometry.Size(filledWidth, trackHeight),
                         cornerRadius = CornerRadius(radius, radius),

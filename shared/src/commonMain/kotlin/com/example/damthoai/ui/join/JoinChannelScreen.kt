@@ -154,27 +154,18 @@ private fun JoinChannelScreenContent(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
+                .padding(bottom = 16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(40.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Vào kênh", color = TextPrimary, style = DamType.Heading18)
-                }
-                Spacer(Modifier.size(40.dp))
-            }
-
-            Spacer(Modifier.height(12.dp))
-            JoinTabs(
-                selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it }
+            com.example.damthoai.ui.components.IosNavBar(title = "Vào kênh", onBack = onBack)
+            Spacer(Modifier.height(4.dp))
+            com.example.damthoai.ui.components.IosSegmented(
+                options = listOf("Quét QR", "Nhập mã"),
+                selected = selectedTab,
+                onSelect = { selectedTab = it }
             )
             Spacer(Modifier.height(12.dp))
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                 if (selectedTab == 0) {
                     QrScanTab(
                         isCameraGranted = isCameraGranted,
@@ -202,26 +193,12 @@ private fun JoinChannelScreenContent(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Bạn là ban tổ chức?",
-                    color = TextSecondary,
-                    style = DamType.Muted,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedCyanButton(
-                    text = "Tạo sự kiện mới",
-                    onClick = onNavigateToCreateEvent,
-                    iconRes = Res.drawable.ic_plus,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 54.dp
-                )
-            }
+            Spacer(Modifier.height(16.dp))
+            com.example.damthoai.ui.components.IosButton(
+                text = "Tạo sự kiện mới",
+                onClick = onNavigateToCreateEvent,
+                filled = false
+            )
         }
     }
 }
@@ -344,9 +321,8 @@ private fun QrScanTab(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(LcdBg)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(30.dp)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xFF111111)),
                 contentAlignment = Alignment.Center
             ) {
                 platformUi.QrCameraScanner(
@@ -360,13 +336,12 @@ private fun QrScanTab(
                     modifier = Modifier.fillMaxSize()
                 )
                 ScannerCorners(Modifier.size(220.dp))
-                ScanLine(Modifier.width(186.dp))
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Quét mã QR của bạn.\nTên, vai trò và kênh sẽ được gán tự động.",
+                text = "Tên kênh và vai trò được gán tự động theo mã QR do chủ sự kiện cấp.",
                 color = TextSecondary,
-                style = DamType.Body13_5Line20,
+                style = com.example.damthoai.ui.components.IosType.Footnote,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(0.85f)
             )
@@ -377,9 +352,8 @@ private fun QrScanTab(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(GlassBg)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(30.dp))
                     .clickable(onClick = onScanFrameClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -465,19 +439,20 @@ private fun QrScanTab(
 
 @Composable
 private fun ScannerCorners(modifier: Modifier = Modifier) {
+    val cornerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)
     Canvas(modifier) {
         val length = 52.dp.toPx()
         val stroke = 4.dp.toPx()
         val w = size.width
         val h = size.height
-        drawLine(AccentCyan, Offset(0f, 0f), Offset(length, 0f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(0f, 0f), Offset(0f, length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(w, 0f), Offset(w - length, 0f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(w, 0f), Offset(w, length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(0f, h), Offset(length, h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(0f, h), Offset(0f, h - length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(w, h), Offset(w - length, h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(AccentCyan, Offset(w, h), Offset(w, h - length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(0f, 0f), Offset(length, 0f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(0f, 0f), Offset(0f, length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(w, 0f), Offset(w - length, 0f), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(w, 0f), Offset(w, length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(0f, h), Offset(length, h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(0f, h), Offset(0f, h - length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(w, h), Offset(w - length, h), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(cornerColor, Offset(w, h), Offset(w, h - length), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
     }
 }
 
@@ -498,6 +473,8 @@ private fun ScanLine(modifier: Modifier = Modifier) {
 
 @Composable
 fun QrScannerView(onQrScanned: (String) -> Unit, modifier: Modifier = Modifier) {
+    val qrBlock = QrBlock
+    val qrFrame = QrFrame
     Box(
         modifier = modifier.clickable { onQrScanned("MOCK_QR_EVENT_889900") },
         contentAlignment = Alignment.Center
@@ -511,7 +488,7 @@ fun QrScannerView(onQrScanned: (String) -> Unit, modifier: Modifier = Modifier) 
             )
             blocks.forEach { (x, y, width) ->
                 drawRoundRect(
-                    QrBlock,
+                    qrBlock,
                     topLeft = Offset(x * unit, y * unit),
                     size = androidx.compose.ui.geometry.Size(width * unit - 3.dp.toPx(), width * unit - 3.dp.toPx()),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
@@ -519,7 +496,7 @@ fun QrScannerView(onQrScanned: (String) -> Unit, modifier: Modifier = Modifier) 
             }
             listOf(Offset(0f, 0f), Offset(size.width - 48.dp.toPx(), 0f), Offset(0f, size.height - 48.dp.toPx())).forEach {
                 drawRoundRect(
-                    color = QrFrame,
+                    color = qrFrame,
                     topLeft = it,
                     size = androidx.compose.ui.geometry.Size(48.dp.toPx(), 48.dp.toPx()),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
@@ -533,42 +510,42 @@ fun QrScannerView(onQrScanned: (String) -> Unit, modifier: Modifier = Modifier) 
 @Composable
 private fun PinInputTab(initialPin: String, onPinSubmit: (String) -> Unit) {
     var pinDigits by remember { mutableStateOf(initialPin.take(6)) }
+    val pal = com.example.damthoai.ui.theme.Pal
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(LcdBg)
-                .border(1.dp, LcdBorder, RoundedCornerShape(22.dp))
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-        ) {
-            Text("TẦN SỐ · PIN 6 SỐ", color = AccentCyan, style = DamType.Label)
-            Spacer(Modifier.height(8.dp))
-            val formattedPin = buildString {
-                for (index in 0 until 6) {
-                    if (index == 3) append("  ")
-                    append(if (index < pinDigits.length) pinDigits[index] else if (index == pinDigits.length) "_" else " ")
+        Spacer(Modifier.height(8.dp))
+        Text("Mã sự kiện 6 số", color = pal.secondaryLabel, style = com.example.damthoai.ui.components.IosType.Subhead)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (index in 0 until 6) {
+                val focused = index == pinDigits.length
+                Box(
+                    Modifier
+                        .size(width = 42.dp, height = 54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pal.cell)
+                        .border(if (focused) 1.5.dp else 0.dp, if (focused) pal.tint else Transparent, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        pinDigits.getOrNull(index)?.toString() ?: "",
+                        color = pal.label,
+                        style = com.example.damthoai.ui.components.IosType.Title2
+                    )
                 }
             }
-            Text(
-                text = formattedPin,
-                color = AccentCyan,
-                style = DamType.PinBig,
-                maxLines = 1
-            )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(
+            text = "Vào sự kiện",
+            enabled = pinDigits.length == 6,
+            onClick = { onPinSubmit(pinDigits) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(16.dp))
         GlassKeypad(
             onDigitClick = { if (pinDigits.length < 6) pinDigits += it },
             onDeleteClick = { if (pinDigits.isNotEmpty()) pinDigits = pinDigits.dropLast(1) },
             modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton(
-            text = "Vào kênh",
-            enabled = pinDigits.length == 6,
-            onClick = { onPinSubmit(pinDigits) },
-            modifier = Modifier.fillMaxWidth(),
-            height = 54.dp
         )
     }
 }
@@ -579,16 +556,17 @@ private fun GlassKeypad(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pal = com.example.damthoai.ui.theme.Pal
     val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "⌫"))
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
         keys.forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { key ->
+                    val isDigit = key.isNotEmpty() && key != "⌫"
                     Box(
-                        Modifier.weight(1f).height(52.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (key.isNotEmpty()) GlassBg else Transparent)
-                            .border(if (key.isNotEmpty()) 1.dp else 0.dp, GlassBorder, RoundedCornerShape(22.dp))
+                        Modifier.weight(1f).height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDigit) pal.cell else Transparent)
                             .clickable(enabled = key.isNotEmpty()) {
                                 if (key == "⌫") onDeleteClick() else onDigitClick(key)
                             },
@@ -598,11 +576,11 @@ private fun GlassKeypad(
                             Icon(
                                 painter = painterResource(Res.drawable.ic_del),
                                 contentDescription = "Xóa số",
-                                tint = TextPrimary,
+                                tint = pal.label,
                                 modifier = Modifier.size(24.dp)
                             )
-                        } else {
-                            Text(key, color = TextPrimary, style = DamType.PinKey)
+                        } else if (key.isNotEmpty()) {
+                            Text(key, color = pal.label, style = com.example.damthoai.ui.components.IosType.Title2)
                         }
                     }
                 }

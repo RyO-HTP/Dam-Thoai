@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -50,16 +51,15 @@ fun RoleChangedBanner(
         exit = slideOutVertically { -it },
         modifier = modifier
     ) {
-        val shape = RoundedCornerShape(20.dp)
+        val shape = RoundedCornerShape(14.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = 20.dp)
-                .outerGlow(AccentAmber, corner = 20.dp, spread = 14.dp, maxAlpha = 0.20f)
+                .shadow(8.dp, shape)
                 .clip(shape)
-                .background(RoleToastBg)
-                .border(1.dp, AccentAmber.copy(alpha = 0.5f), shape)
+                .background(com.example.damthoai.ui.theme.Pal.cell)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

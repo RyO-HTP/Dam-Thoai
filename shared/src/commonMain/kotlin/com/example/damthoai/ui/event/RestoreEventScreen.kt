@@ -70,22 +70,10 @@ fun RestoreEventScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 26.dp)
+                .padding(bottom = 26.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Text(
-                    "Khôi phục sự kiện",
-                    modifier = Modifier.weight(1f),
-                    color = TextPrimary,
-                    style = DamType.Heading16,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.size(40.dp))
-            }
+            com.example.damthoai.ui.components.IosNavBar(title = "Khôi phục sự kiện", onBack = onBack)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
 
             Spacer(Modifier.height(22.dp))
             Box(
@@ -93,15 +81,14 @@ fun RestoreEventScreen(
                     .align(Alignment.CenterHorizontally)
                     .size(96.dp)
                     .clip(CircleShape)
-                    .background(AccentCyan.copy(alpha = 0.1f))
-                    .border(1.5.dp, AccentCyan.copy(alpha = 0.4f), CircleShape),
+                    .background(AccentCyan),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_lock),
                     contentDescription = null,
-                    tint = AccentCyan,
-                    modifier = Modifier.size(54.dp)
+                    tint = com.example.damthoai.ui.theme.PureWhite,
+                    modifier = Modifier.size(44.dp)
                 )
             }
 
@@ -169,13 +156,6 @@ fun RestoreEventScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (hasError) {
-                            Modifier.outerGlow(AccentRed, corner = 18.dp, spread = 14.dp, maxAlpha = 0.25f)
-                        } else {
-                            Modifier.outerGlow(AccentCyan, corner = 18.dp, spread = 14.dp, maxAlpha = 0.18f)
-                        }
-                    )
                     .clip(shape)
                     .background(GlassBg)
                     .border(1.5.dp, if (hasError) AccentRed else AccentCyan, shape)
@@ -267,6 +247,7 @@ fun RestoreEventScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = adminCode.isNotBlank() && pin.length == 6,
             )
+            }
         }
     }
 }

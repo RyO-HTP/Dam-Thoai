@@ -1,241 +1,174 @@
 package com.example.damthoai.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import org.jetbrains.compose.resources.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.example.damthoai.resources.*
+import com.example.damthoai.data.AppStartPrefs
 import com.example.damthoai.data.LiveCue
-import com.example.damthoai.ui.components.AvatarCircle
-import com.example.damthoai.ui.components.BackButton
-import com.example.damthoai.ui.components.DamThoaiBackground
-import com.example.damthoai.ui.components.GlassCard
-import com.example.damthoai.ui.components.GlassTextField
+import com.example.damthoai.data.TeamChannels
+import com.example.damthoai.service.DamThoaiCallManager
+import com.example.damthoai.ui.components.IosGroup
+import com.example.damthoai.ui.components.IosNavBar
+import com.example.damthoai.ui.components.IosRow
+import com.example.damthoai.ui.components.IosSectionFooter
+import com.example.damthoai.ui.components.IosSectionHeader
+import com.example.damthoai.ui.components.IosTextFieldRow
+import com.example.damthoai.ui.components.IosType
 import com.example.damthoai.ui.components.LiveCueCard
-import com.example.damthoai.ui.components.PrimaryButton
-import com.example.damthoai.ui.components.SectionLabel
-import com.example.damthoai.ui.theme.AccentAmber
 import com.example.damthoai.ui.theme.DamThoaiTheme
-import com.example.damthoai.ui.theme.DamType
-import com.example.damthoai.ui.theme.TextPrimary
-import com.example.damthoai.ui.theme.TextSecondary
+import com.example.damthoai.ui.theme.Pal
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
+/** Soạn Live Cue: "Huỷ · Live Cue · Gửi", ô nội dung, xem trước. */
 @Composable
 fun LiveCueDraftScreen(
     onBack: () -> Unit,
     onSendCue: (LiveCue) -> Unit,
     modifier: Modifier = Modifier,
-    initialCue: LiveCue = LiveCue(title = "Tiết mục tiếp theo", message = "Chuẩn bị ra sân khấu")
+    initialCue: LiveCue = LiveCue()
 ) {
-    var title by remember { mutableStateOf(initialCue.title) }
     var message by remember { mutableStateOf(initialCue.message) }
-    val previewCue = remember(title, message) {
-        initialCue.copy(title = title, message = message)
-    }
+    val previewCue = remember(message) { initialCue.copy(message = message) }
 
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 26.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Live Cue",
-                        color = TextPrimary,
-                        style = DamType.Title21
-                    )
-                    Text(
-                        text = "Hiển thị trên mọi thiết bị",
-                        color = TextSecondary,
-                        style = DamType.Muted
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SectionLabel("XEM TRƯỚC", color = TextSecondary)
-                LiveCueCard(cue = previewCue)
-                GlassTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = "Tiết mục đang diễn",
-                    autoFocus = true
-                )
-                GlassTextField(
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(Pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        IosNavBar(
+            title = "Live Cue",
+            leadingText = "Huỷ",
+            onLeading = onBack,
+            trailingText = "Gửi",
+            trailingBold = true,
+            trailingEnabled = message.isNotBlank(),
+            onTrailing = { onSendCue(previewCue) }
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            IosSectionHeader("Nội dung")
+            IosGroup {
+                BasicTextField(
                     value = message,
                     onValueChange = { message = it },
-                    label = "Nhắc việc cho các ban"
+                    textStyle = IosType.Body.copy(color = Pal.label),
+                    cursorBrush = SolidColor(Pal.tint),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp).padding(16.dp),
+                    decorationBox = { inner ->
+                        if (message.isEmpty()) {
+                            Text("Ví dụ: Tiết mục tiếp theo: Múa lân. Chuẩn bị đèn follow.", style = IosType.Body, color = Pal.tertiaryLabel)
+                        }
+                        inner()
+                    }
                 )
             }
-            PrimaryButton(
-                text = "Đẩy lên mọi máy",
-                onClick = {
-                    // Truyền trực tiếp đối tượng previewCue đã được cập nhật nội dung chuẩn xác
-                    onSendCue(previewCue)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-            )
+            IosSectionHeader("Gửi tới")
+            IosGroup {
+                IosRow(
+                    title = "Cả sự kiện",
+                    trailing = { Text("✓", style = IosType.BodySemibold, color = Pal.tint) },
+                    showDivider = false
+                )
+            }
+            IosSectionFooter("Hiện trên màn Kênh của mọi người trong sự kiện.")
+            if (message.isNotBlank()) {
+                IosSectionHeader("Xem trước")
+                LiveCueCard(cue = previewCue, timeLabel = "vừa xong", modifier = Modifier.padding(horizontal = 16.dp))
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
+/** Hồ sơ: mở ra đã có tên / chức vụ hiện tại; Lưu gửi lên máy chủ để mọi người thấy ngay. */
 @Composable
 fun UserProfileScreen(
     onBack: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var displayName by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("") }
+    val initialName = remember { AppStartPrefs.getDisplayName() }
+    val initialRole = remember { AppStartPrefs.getRoleTitle() }
+    var displayName by remember { mutableStateOf(initialName) }
+    var role by remember { mutableStateOf(initialRole) }
+    val changed = displayName.trim() != initialName || role.trim() != initialRole
 
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 26.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Hồ sơ của bạn",
-                    color = TextPrimary,
-                    style = DamType.Title21
-                )
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(Pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        IosNavBar(
+            title = "Hồ sơ",
+            onBack = onBack,
+            backLabel = "Cài đặt",
+            trailingText = "Lưu",
+            trailingBold = true,
+            trailingEnabled = changed && displayName.isNotBlank(),
+            onTrailing = {
+                DamThoaiCallManager.getInstance().updateProfile(displayName.trim(), role.trim())
+                onSave()
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 18.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AvatarCircle(displayName, size = 72.dp)
-                }
-                GlassTextField(
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(16.dp))
+            IosGroup {
+                IosTextFieldRow(
                     value = displayName,
                     onValueChange = { displayName = it },
                     label = "Tên hiển thị",
-                    autoFocus = true
+                    placeholder = "Nhập tên của bạn",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
                 )
-                GlassTextField(
+                IosTextFieldRow(
                     value = role,
                     onValueChange = { role = it },
-                    label = "Chức vụ"
+                    label = "Chức vụ",
+                    placeholder = "Ví dụ: Kỹ thuật âm thanh",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    showDivider = false
                 )
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(
-                            modifier = Modifier.size(40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_crown),
-                                contentDescription = null,
-                                tint = AccentAmber,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Cấp của bạn",
-                                color = TextSecondary,
-                                style = DamType.Muted.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            val isOrganizer = com.example.damthoai.data.AppStartPrefs.isOrganizer()
-                            val mySeat = com.example.damthoai.data.AppStartPrefs.getSeat()
-                            Text(
-                                text = if (isOrganizer) {
-                                    "Cấp 1 · Chủ sự kiện"
-                                } else {
-                                    "${mySeat.role.levelLabel} · " +
-                                        com.example.damthoai.data.TeamChannels.channelName(mySeat.groupId, mySeat.groupName)
-                                },
-                                color = TextPrimary,
-                                style = DamType.Heading
-                            )
-                            Text(
-                                text = if (isOrganizer) {
-                                    "Cấp cao nhất. Bạn đặt cấp và phòng ban cho mọi người bằng mã QR, và sửa lại trong mục Thành viên."
-                                } else {
-                                    "Cấp và phòng ban theo mã QR. Chỉ chủ sự kiện được thay đổi."
-                                },
-                                color = TextSecondary,
-                                style = DamType.SmallLine17
-                            )
-                        }
-                    }
-                }
             }
-            PrimaryButton(
-                text = "Lưu",
-                onClick = onSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
+            IosSectionFooter("Lưu xong, tên mới hiện ngay trong danh sách thành viên của mọi người.")
+
+            val isOrganizer = AppStartPrefs.isOrganizer()
+            val seat = AppStartPrefs.getSeat()
+            IosSectionHeader("Cấp của bạn")
+            IosGroup {
+                IosRow(
+                    title = if (isOrganizer) "Cấp 1 · Chủ sự kiện" else seat.role.levelLabel,
+                    value = if (isOrganizer) null else TeamChannels.channelName(seat.groupId, seat.groupName),
+                    showDivider = false
+                )
+            }
+            IosSectionFooter(
+                if (isOrganizer) "Bạn đặt cấp và phòng ban cho mọi người bằng mã QR, và sửa lại trong tab Thành viên."
+                else "Cấp và phòng ban theo mã QR. Chỉ chủ sự kiện được thay đổi."
             )
         }
     }
@@ -244,15 +177,11 @@ fun UserProfileScreen(
 @Preview
 @Composable
 private fun LiveCueDraftScreenPreview() {
-    DamThoaiTheme {
-        LiveCueDraftScreen({}, {})
-    }
+    DamThoaiTheme { LiveCueDraftScreen({}, {}) }
 }
 
 @Preview
 @Composable
 private fun UserProfileScreenPreview() {
-    DamThoaiTheme {
-        UserProfileScreen({}, {})
-    }
+    DamThoaiTheme { UserProfileScreen({}, {}) }
 }

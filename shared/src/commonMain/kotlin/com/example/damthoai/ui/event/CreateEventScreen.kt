@@ -98,239 +98,130 @@ fun CreateEventScreen(
 
     val isFormValid = eventName.isNotBlank()
 
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Text(
-                    "Tạo sự kiện",
-                    modifier = Modifier.weight(1f),
-                    color = TextPrimary,
-                    style = DamType.Heading16,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.size(40.dp))
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Spacer(Modifier.height(4.dp))
-                EventFieldLabel("Tên sự kiện")
-                EventInputField(
+    val pal = com.example.damthoai.ui.theme.Pal
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(bottom = 16.dp)
+    ) {
+        com.example.damthoai.ui.components.IosNavBar(
+            title = "Sự kiện mới",
+            leadingText = "Huỷ",
+            onLeading = onBack
+        )
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            com.example.damthoai.ui.components.IosSectionHeader("Tên sự kiện")
+            com.example.damthoai.ui.components.IosGroup {
+                com.example.damthoai.ui.components.IosTextFieldRow(
                     value = eventName,
                     onValueChange = { eventName = it },
-                    placeholder = "Nhập tên sự kiện..."
+                    label = "Hiển thị cho mọi người trong sự kiện",
+                    placeholder = "Ví dụ: Lễ hội Ánh sáng 2026",
+                    showDivider = false,
+                    autoFocus = true
                 )
-
-                EventFieldLabel("Tên của bạn")
-                EventInputField(
+            }
+            com.example.damthoai.ui.components.IosSectionHeader("Bạn")
+            com.example.damthoai.ui.components.IosGroup {
+                com.example.damthoai.ui.components.IosTextFieldRow(
                     value = creatorName,
                     onValueChange = { creatorName = it },
-                    placeholder = "Nhập tên của bạn..."
+                    label = "Tên hiển thị",
+                    placeholder = "Nhập tên của bạn"
                 )
-
-                EventFieldLabel("Chức vụ")
-                EventInputField(
+                com.example.damthoai.ui.components.IosTextFieldRow(
                     value = creatorRoleTitle,
                     onValueChange = { creatorRoleTitle = it },
-                    placeholder = "Nhập chức vụ (Tổng đạo diễn, Hậu cần...)"
+                    label = "Chức vụ",
+                    placeholder = "Ví dụ: Tổng đạo diễn",
+                    showDivider = false
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CueFill)
-                        .border(1.dp, CueBorder, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_crown),
-                        contentDescription = null,
-                        tint = AccentAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Bạn là Cấp 1 · quyền cao nhất",
-                            color = TextPrimary,
-                            style = DamType.Heading14
-                        )
-                        Text(
-                            "Quản lý kênh, thành viên, phát khẩn cấp.",
-                            modifier = Modifier.padding(top = 2.dp),
-                            color = TextSecondary,
-                            style = DamType.Small
-                        )
-                    }
-                }
             }
-
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton(
-                text = "Tạo sự kiện",
-                onClick = {
-                    viewModel.updateCreator(creatorName, creatorRoleTitle)
-                    val code = generateSuggestedAdminCode()
-                    val pin = generateSuggestedPinCode()
-                    adminCode = code
-                    eventPinCode = pin
-                    AppStartPrefs.setEventPin(pin)
-                    AppStartPrefs.setEventName(eventName)
-                    showSuccessSheet = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isFormValid,
-                height = 54.dp
-            )
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton(
-                text = "Khôi phục bằng mã quản trị",
-                onClick = onNavigateToRestore,
-                iconRes = Res.drawable.ic_lock,
-                modifier = Modifier.fillMaxWidth(),
-                height = 48.dp
+            com.example.damthoai.ui.components.IosSectionFooter(
+                "Bạn sẽ là chủ sự kiện (Cấp 1). Mã quản trị được tạo để khôi phục quyền nếu đổi máy. " +
+                    "Phòng ban và mã QR được thiết lập ngay sau khi tạo."
             )
         }
+        com.example.damthoai.ui.components.IosButton(
+            text = "Tạo sự kiện",
+            enabled = isFormValid,
+            onClick = {
+                viewModel.updateCreator(creatorName, creatorRoleTitle)
+                val code = generateSuggestedAdminCode()
+                val pin = generateSuggestedPinCode()
+                adminCode = code
+                eventPinCode = pin
+                AppStartPrefs.setEventPin(pin)
+                AppStartPrefs.setEventName(eventName)
+                showSuccessSheet = true
+            }
+        )
+        Text(
+            "Khôi phục bằng mã quản trị",
+            color = pal.tint,
+            style = com.example.damthoai.ui.components.IosType.Subhead,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onNavigateToRestore)
+                .padding(vertical = 14.dp)
+        )
     }
 
     if (showSuccessSheet) {
         KitBottomSheet(onDismissRequest = { }) {
+            var copied by remember { mutableStateOf(false) }
+            LaunchedEffect(copied) {
+                if (copied) {
+                    kotlinx.coroutines.delay(2000)
+                    copied = false
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp)
-                    .padding(top = 16.dp)
                     .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
+                    .padding(top = 8.dp, bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Đã tạo sự kiện",
-                    color = TextPrimary,
-                    style = DamType.Title24,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(12.dp))
-                
-                // MÃ PIN 6 SỐ VÀO KÊNH
-                Text(
-                    text = "MÃ PIN TẦN SỐ VÀO KÊNH (6 SỐ)",
-                    color = AccentCyan,
-                    style = DamType.Tag12,
-                    textAlign = TextAlign.Center
-                )
+                Text("Đã tạo sự kiện", color = pal.label, style = com.example.damthoai.ui.components.IosType.Title2)
                 Spacer(Modifier.height(4.dp))
-                SelectionContainer {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(TagCyanBg)
-                            .border(1.5.dp, AccentCyan, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Text(eventName, color = pal.secondaryLabel, style = com.example.damthoai.ui.components.IosType.Subhead)
+                com.example.damthoai.ui.components.IosSectionHeader("Mã sự kiện")
+                com.example.damthoai.ui.components.IosGroup {
+                    SelectionContainer {
                         Text(
-                            text = eventPinCode,
-                            color = AccentCyan,
-                            style = DamType.PinBig,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // MÃ QUẢN TRỊ KHÔI PHỤC
-                Text(
-                    text = "MÃ QUẢN TRỊ (KHÔI PHỤC QUYỀN)",
-                    color = TextSecondary.copy(alpha = 0.7f),
-                    style = DamType.Small,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(4.dp))
-
-                var copied by remember { mutableStateOf(false) }
-                LaunchedEffect(copied) {
-                    if (copied) {
-                        kotlinx.coroutines.delay(2000)
-                        copied = false
-                    }
-                }
-
-                SelectionContainer {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(GlassBg)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = adminCode,
-                            color = TextPrimary,
-                            style = DamType.MonoInput.copy(
-                                fontSize = 15.sp,
-                                letterSpacing = 2.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
+                            com.example.damthoai.ui.screens.formatPin(eventPinCode),
+                            color = pal.label,
+                            style = com.example.damthoai.ui.components.IosType.LargeTitle.copy(letterSpacing = 4.sp),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(end = 36.dp)
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .align(Alignment.CenterEnd)
-                                .clip(CircleShape)
-                                .clickable {
-                                    clipboard.copy(adminCode)
-                                    copied = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(if (copied) Res.drawable.ic_check else Res.drawable.ic_copy),
-                                contentDescription = "Sao chép mã",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Hãy chia sẻ Mã PIN 6 số cho ekip để họ vào kênh thoại, và lưu Mã quản trị để khôi phục quyền.",
-                    color = TextSecondary,
-                    style = DamType.Small,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(0.9f)
+                com.example.damthoai.ui.components.IosSectionHeader("Mã quản trị · khôi phục quyền")
+                com.example.damthoai.ui.components.IosGroup {
+                    com.example.damthoai.ui.components.IosRow(
+                        title = adminCode,
+                        value = if (copied) "Đã chép" else "Sao chép",
+                        showDivider = false,
+                        onClick = {
+                            clipboard.copy(adminCode)
+                            copied = true
+                        }
+                    )
+                }
+                com.example.damthoai.ui.components.IosSectionFooter(
+                    "Chia sẻ mã sự kiện cho ekip để họ vào kênh, và lưu mã quản trị để khôi phục quyền khi đổi máy."
                 )
                 Spacer(Modifier.height(16.dp))
-                PrimaryButton(
-                    text = "Tiếp tục vào kênh",
+                com.example.damthoai.ui.components.IosButton(
+                    text = "Tiếp tục",
                     onClick = {
                         // Ban tổ chức đăng ký sự kiện (PIN + tên) lên server để người vào sau nhận đúng tên
                         val callManager = com.example.damthoai.service.DamThoaiCallManager.getInstance()
@@ -344,54 +235,11 @@ fun CreateEventScreen(
                         )
                         showSuccessSheet = false
                         onEventCreated()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 54.dp
+                    }
                 )
             }
         }
     }
-}
-
-@Composable
-private fun EventFieldLabel(text: String) {
-    Text(
-        text,
-        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-        color = TextSecondary,
-        style = DamType.Body.copy(fontWeight = FontWeight.SemiBold)
-    )
-}
-
-@Composable
-private fun EventInputField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String
-) {
-    val shape = RoundedCornerShape(18.dp)
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .outerGlow(AccentCyan, corner = 18.dp, spread = 16.dp, maxAlpha = 0.18f)
-            .clip(shape)
-            .background(GlassBg)
-            .border(1.5.dp, AccentCyan, shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        singleLine = true,
-        textStyle = DamType.Input.copy(color = TextPrimary),
-        cursorBrush = SolidColor(AccentCyan),
-        decorationBox = { innerTextField ->
-            Box {
-                if (value.isEmpty()) {
-                    Text(placeholder, color = TextPlaceholder, style = DamType.Input)
-                }
-                innerTextField()
-            }
-        }
-    )
 }
 
 @Preview

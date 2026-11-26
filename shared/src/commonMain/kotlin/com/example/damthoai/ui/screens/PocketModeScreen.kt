@@ -61,7 +61,6 @@ import com.example.damthoai.ui.theme.CallUnlockTrack
 import com.example.damthoai.ui.theme.CallUnlockInk
 import com.example.damthoai.ui.theme.DamThoaiTheme
 import com.example.damthoai.ui.theme.DamType
-import com.example.damthoai.ui.theme.GlassBg
 import com.example.damthoai.ui.theme.GlassBorder
 import com.example.damthoai.ui.theme.TextPrimary
 import com.example.damthoai.ui.theme.TextSecondary
@@ -147,7 +146,7 @@ private fun PocketModeContent(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .background(GlassBg)
+                    .background(PureWhite.copy(alpha = 0.12f))
                     .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -163,14 +162,14 @@ private fun PocketModeContent(
                 }
                 Text(
                     if (locked) "Đã khóa chống chạm" else "Đã mở khóa",
-                    color = TextPrimary,
+                    color = PureWhite,
                     style = DamType.Small
                 )
             }
             Spacer(Modifier.height(20.dp))
             Text(
                 "Hậu cần – An ninh",
-                color = TextPrimary,
+                color = PureWhite,
                 style = DamType.Heading20
             )
         }
@@ -193,7 +192,7 @@ private fun PocketModeContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "Rung nhẹ và bíp khi mở mic",
-                    color = TextSecondary,
+                    color = PureWhite.copy(alpha = 0.6f),
                     style = DamType.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -274,7 +273,7 @@ private fun PocketUnlockSlider(
     ) {
         Text(
             text = "Vuốt để mở khóa",
-            color = TextPrimary,
+            color = PureWhite,
             style = DamType.Chip,
             textAlign = TextAlign.Center
         )

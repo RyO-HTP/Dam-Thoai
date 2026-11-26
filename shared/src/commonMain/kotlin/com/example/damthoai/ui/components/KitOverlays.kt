@@ -41,6 +41,9 @@ import com.example.damthoai.ui.theme.TextPrimary
 import com.example.damthoai.ui.theme.TextSecondary
 import com.example.damthoai.ui.theme.DangerBrush
 import com.example.damthoai.ui.theme.DialogShape
+import com.example.damthoai.ui.theme.Pal
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,7 +56,7 @@ fun KitBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         shape = SheetShape,
-        containerColor = SheetBg,
+        containerColor = Pal.groupedBg,
         scrimColor = Scrim,
         dragHandle = {
             Box(
@@ -61,13 +64,14 @@ fun KitBottomSheet(
                     .width(44.dp)
                     .height(5.dp)
                     .clip(CircleShape)
-                    .background(TextSecondary.copy(alpha = 0.5f))
+                    .background(Pal.tertiaryLabel)
             )
         },
         content = content
     )
 }
 
+/** Hộp thoại kiểu iOS: tiêu đề, mô tả ở giữa; hai nút ngang ngăn bởi đường kẻ mảnh. */
 @Composable
 fun KitDialog(
     title: String,
@@ -78,43 +82,27 @@ fun KitDialog(
     onDismissRequest: () -> Unit,
     primaryBrush: Brush = PrimaryBrush
 ) {
+    val destructive = primaryBrush == DangerBrush
     Dialog(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(DialogShape)
-                .background(DialogBg)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .width(280.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Pal.cell)
         ) {
-            Text(
-                text = title,
-                color = TextPrimary,
-                style = DamType.Heading16
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = description,
-                color = TextSecondary,
-                style = DamType.Muted
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                DialogActionButton(
-                    text = secondaryButtonText,
-                    onClick = onDismissRequest,
-                    modifier = Modifier.weight(1f),
-                    isPrimary = false
-                )
-                DialogActionButton(
-                    text = primaryButtonText,
-                    onClick = onPrimaryClick,
-                    modifier = Modifier.weight(1f),
-                    isPrimary = true,
-                    primaryBrush = primaryBrush
-                )
+                Text(title, color = Pal.label, style = IosType.BodySemibold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(description, color = Pal.label, style = IosType.Footnote, textAlign = TextAlign.Center)
+            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Pal.separator))
+            Row(Modifier.fillMaxWidth().height(44.dp)) {
+                DialogActionButton(secondaryButtonText, onDismissRequest, Modifier.weight(1f), bold = false, color = Pal.tint)
+                Box(Modifier.width(0.5.dp).fillMaxHeight().background(Pal.separator))
+                DialogActionButton(primaryButtonText, onPrimaryClick, Modifier.weight(1f), bold = true, color = if (destructive) Pal.red else Pal.tint)
             }
         }
     }
@@ -125,31 +113,14 @@ private fun DialogActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier,
-    isPrimary: Boolean,
-    primaryBrush: Brush = PrimaryBrush
+    bold: Boolean,
+    color: androidx.compose.ui.graphics.Color
 ) {
     Box(
-        modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .then(
-                if (isPrimary) {
-                    Modifier.background(primaryBrush)
-                } else {
-                    Modifier
-                        .background(GhostBtnBg)
-                        .border(1.dp, GhostBtnBorder, RoundedCornerShape(14.dp))
-                }
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = TextPrimary,
-            style = DamType.DialogButton
-        )
+        Text(text, color = color, style = if (bold) IosType.BodySemibold else IosType.Body)
     }
 }
 

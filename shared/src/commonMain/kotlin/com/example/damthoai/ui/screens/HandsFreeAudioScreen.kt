@@ -128,216 +128,103 @@ private fun HandsFreeAudioContent(
     onBeepHapticChange: (Boolean) -> Unit,
     onEmergencyAlertChange: (Boolean) -> Unit
 ) {
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.width(10.dp))
+    val pal = com.example.damthoai.ui.theme.Pal
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        com.example.damthoai.ui.components.IosNavBar(title = "Rảnh tay & âm thanh", onBack = onBack, backLabel = "Cài đặt")
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            com.example.damthoai.ui.components.IosSectionHeader("Nút bấm để nói")
+            com.example.damthoai.ui.components.IosGroup {
+                HandsFreeSettingRow(
+                    title = "Nút tai nghe",
+                    description = "Bấm để mở hoặc tắt mic, có tiếng bíp",
+                    checked = headsetButtonEnabled,
+                    onCheckedChange = onHeadsetButtonChange,
+                    showDivider = supportsVolumeKey
+                )
+                if (supportsVolumeKey) {
+                    HandsFreeSettingRow(
+                        title = "Giữ phím giảm âm lượng",
+                        description = "Nói cả khi tắt màn hình, thả ra để ngắt",
+                        checked = volumeDownHoldEnabled,
+                        onCheckedChange = onVolumeDownHoldChange,
+                        showDivider = false
+                    )
+                }
+            }
+            if (supportsVolumeKey && !accessibilityEnabled) {
                 Text(
-                    text = "Rảnh tay và âm thanh",
-                    color = TextPrimary,
-                    style = DamType.Title21
+                    "Cần bật Trợ năng để nhận phím âm lượng khi tắt màn hình. Mở cài đặt",
+                    style = com.example.damthoai.ui.components.IosType.Footnote,
+                    color = pal.orange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenAccessibilitySettings)
+                        .padding(start = 32.dp, end = 32.dp, top = 6.dp, bottom = 4.dp)
                 )
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SectionLabel("RẢNH TAY")
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 14.dp,
-                        vertical = 2.dp
-                    )
-                ) {
-                    Column {
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_head,
-                            title = "Nút Play/Pause tai nghe",
-                            description = "Bấm để mở hoặc tắt mic, có tiếng bíp",
-                            checked = headsetButtonEnabled,
-                            onCheckedChange = onHeadsetButtonChange
-                        )
-                        if (supportsVolumeKey) {
-                            SettingsDivider()
-                            HandsFreeSettingRow(
-                                iconRes = Res.drawable.ic_vol,
-                                title = "Giữ phím giảm âm lượng",
-                                description = "Nói khi tắt màn hình, thả ra để ngắt",
-                                checked = volumeDownHoldEnabled,
-                                onCheckedChange = onVolumeDownHoldChange
-                            )
-                        }
-                    }
-                }
-                if (supportsVolumeKey && !accessibilityEnabled) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(AccentAmber.copy(alpha = 0.12f))
-                            .border(1.dp, CueBorder, RoundedCornerShape(20.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_alert),
-                            contentDescription = null,
-                            tint = AccentAmber,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Cần bật Trợ năng",
-                                color = TextPrimary,
-                                style = DamType.Heading13_5
-                            )
-                            Text(
-                                text = "Để nhận phím âm lượng khi tắt màn hình",
-                                color = TextSecondary,
-                                style = DamType.Small
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clickable(onClick = onOpenAccessibilitySettings),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(AccentAmber.copy(alpha = 0.16f))
-                                        .border(1.dp, CueBorder, RoundedCornerShape(50))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = "Mở cài đặt",
-                                        color = AccentAmber,
-                                        style = DamType.Small11Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                SectionLabel("ÂM THANH VÀ CẢNH BÁO")
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 14.dp,
-                        vertical = 2.dp
-                    )
-                ) {
-                    Column {
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_mic,
-                            title = "Lọc ồn, khử vọng",
-                            description = "Giảm tiếng ồn nền và tiếng vọng",
-                            checked = noiseSuppressionEnabled,
-                            onCheckedChange = onNoiseSuppressionChange
-                        )
-                        SettingsDivider()
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_zap,
-                            title = "Tự cân bằng mic",
-                            description = "Tự khuếch đại khi bạn nói nhỏ",
-                            checked = autoMicGainEnabled,
-                            onCheckedChange = onAutoMicGainChange
-                        )
-                        SettingsDivider()
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_vol,
-                            title = "Hạ âm kênh phụ",
-                            description = "Khi kênh ưu tiên có người nói",
-                            checked = duckSecondaryEnabled,
-                            onCheckedChange = onDuckSecondaryChange
-                        )
-                        SettingsDivider()
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_bell,
-                            title = "Bíp và rung khi thao tác",
-                            description = "Tiếng bíp khi thả nút nói, rung phản hồi",
-                            checked = beepHapticEnabled,
-                            onCheckedChange = onBeepHapticChange
-                        )
-                        SettingsDivider()
-                        HandsFreeSettingRow(
-                            iconRes = Res.drawable.ic_light,
-                            title = "Rung và nháy đèn khẩn cấp",
-                            description = "Cho nơi quá ồn",
-                            checked = emergencyAlertEnabled,
-                            onCheckedChange = onEmergencyAlertChange
-                        )
-                    }
-                }
+            com.example.damthoai.ui.components.IosSectionHeader("Âm thanh")
+            com.example.damthoai.ui.components.IosGroup {
+                HandsFreeSettingRow(
+                    title = "Lọc tiếng ồn",
+                    description = "Giảm tiếng ồn nền và tiếng vọng",
+                    checked = noiseSuppressionEnabled,
+                    onCheckedChange = onNoiseSuppressionChange
+                )
+                HandsFreeSettingRow(
+                    title = "Tự cân âm lượng mic",
+                    description = "Tự khuếch đại khi bạn nói nhỏ",
+                    checked = autoMicGainEnabled,
+                    onCheckedChange = onAutoMicGainChange
+                )
+                HandsFreeSettingRow(
+                    title = "Giảm tiếng kênh phụ",
+                    description = "Khi kênh chính có người nói",
+                    checked = duckSecondaryEnabled,
+                    onCheckedChange = onDuckSecondaryChange,
+                    showDivider = false
+                )
             }
+            com.example.damthoai.ui.components.IosSectionHeader("Tiếng bíp & rung")
+            com.example.damthoai.ui.components.IosGroup {
+                HandsFreeSettingRow(
+                    title = "Bíp và rung khi thao tác",
+                    description = "Tiếng bíp khi thả nút nói, rung phản hồi",
+                    checked = beepHapticEnabled,
+                    onCheckedChange = onBeepHapticChange
+                )
+                HandsFreeSettingRow(
+                    title = "Rung và nháy đèn khẩn cấp",
+                    description = "Cho nơi quá ồn",
+                    checked = emergencyAlertEnabled,
+                    onCheckedChange = onEmergencyAlertChange,
+                    showDivider = false
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
 private fun HandsFreeSettingRow(
-    iconRes: DrawableResource,
     title: String,
     description: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    showDivider: Boolean = true
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = AccentCyan,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = TextPrimary,
-                style = DamType.Body14SemiBold
-            )
-            Text(text = description, color = TextSecondary, style = DamType.Small)
-        }
-        Spacer(Modifier.width(12.dp))
-        KitSwitch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun SettingsDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(GlassBorder)
+    com.example.damthoai.ui.components.IosRow(
+        title = title,
+        subtitle = description,
+        showDivider = showDivider,
+        onClick = { onCheckedChange(!checked) },
+        trailing = { KitSwitch(checked = checked, onCheckedChange = onCheckedChange) }
     )
 }
 

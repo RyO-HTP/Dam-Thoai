@@ -3,18 +3,14 @@ package com.example.damthoai.ui.channels
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,562 +22,361 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import org.jetbrains.compose.resources.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.damthoai.resources.*
+import com.example.damthoai.data.AppStartPrefs
 import com.example.damthoai.data.LiveCue
-import com.example.damthoai.network.SignalingConnectionState
+import com.example.damthoai.data.TeamRole
+import com.example.damthoai.hardware.PttController
+import com.example.damthoai.hardware.PttSource
+import com.example.damthoai.resources.Res
+import com.example.damthoai.resources.ic_alert
+import com.example.damthoai.resources.ic_lock
+import com.example.damthoai.resources.ic_plus
 import com.example.damthoai.service.DamThoaiCallManager
-import com.example.damthoai.ui.components.DamThoaiBackground
-import com.example.damthoai.ui.components.GlassCard
+import com.example.damthoai.service.FloorStatus
+import com.example.damthoai.ui.components.ChannelBadge
+import com.example.damthoai.ui.components.IosGroup
+import com.example.damthoai.ui.components.IosLargeTitle
+import com.example.damthoai.ui.components.IosRow
+import com.example.damthoai.ui.components.IosSectionFooter
+import com.example.damthoai.ui.components.IosType
 import com.example.damthoai.ui.components.LiveCueCard
-import com.example.damthoai.ui.components.TagLabel
-import com.example.damthoai.ui.components.dashedBorder
-import com.example.damthoai.ui.components.outerGlow
-import com.example.damthoai.ui.theme.AccentAmber
-import com.example.damthoai.ui.theme.AccentCyan
-import com.example.damthoai.ui.theme.AccentMint
-import com.example.damthoai.ui.theme.AccentRed
-import com.example.damthoai.ui.theme.CallDuckedFill
-import com.example.damthoai.ui.theme.CallVolumeInactive
-import com.example.damthoai.ui.theme.ChannelAddBorder
+import com.example.damthoai.ui.components.ServerStatusBanner
 import com.example.damthoai.ui.theme.DamThoaiTheme
-import com.example.damthoai.ui.theme.DamType
-import com.example.damthoai.ui.theme.GlassBg
-import com.example.damthoai.ui.theme.GlassBorder
-import com.example.damthoai.ui.theme.PrimaryBrush
-import com.example.damthoai.ui.theme.PrimaryStart
-import com.example.damthoai.ui.theme.PureWhite
-import com.example.damthoai.ui.theme.SelectedChannelBg
-import com.example.damthoai.ui.theme.TagAmberBg
-import com.example.damthoai.ui.theme.TextPrimary
-import com.example.damthoai.ui.theme.TextSecondary
-import com.example.damthoai.ui.theme.cssGradient
-import kotlin.math.sin
+import com.example.damthoai.ui.theme.Pal
+import com.example.damthoai.ui.theme.channelColor
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
+/**
+ * Màn Kênh (tab đầu): danh sách kênh theo phòng ban, chạm để chọn kênh phát,
+ * nhấn giữ để tắt tiếng / chỉnh âm lượng / xem thành viên. Nút "Giữ để nói" ở đáy
+ * mang màu của kênh đang phát.
+ */
 @Composable
 fun ChannelListScreen(
     onNavigateToActiveCall: () -> Unit,
     onNavigateToAddChannel: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ChannelViewModel = viewModel { com.example.damthoai.ui.channels.ChannelViewModel() }
+    viewModel: ChannelViewModel = viewModel { ChannelViewModel() },
+    onNavigateToPocketMode: () -> Unit = {},
+    onNavigateToEmergency: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val callManager = remember { DamThoaiCallManager.getInstance() }
-    val connectionState by callManager.signalingClient.connectionState.collectAsStateWithLifecycle()
+    val onlineMembers by callManager.onlineMembers.collectAsState()
+    val floorStatus by callManager.floorStatus.collectAsState()
 
-    LaunchedEffect(Unit) {
-        viewModel.refreshEventName()
-    }
+    LaunchedEffect(Unit) { viewModel.refreshEventName() }
 
-    val (statusText, statusColor) = when (connectionState) {
-        is SignalingConnectionState.Connected,
-        is SignalingConnectionState.Registered -> "Online" to AccentMint
-        is SignalingConnectionState.Connecting -> "Đang kết nối" to AccentAmber
-        else -> "Offline" to AccentRed
-    }
+    var dismissedCue by rememberSaveable { mutableStateOf<String?>(null) }
+    val cueText = uiState.channels.firstNotNullOfOrNull { it.channel.liveCueMessage?.takeIf(String::isNotBlank) }
 
-    DamThoaiBackground(modifier = modifier) {
-        Box(Modifier.fillMaxSize()) {
+    val talkItem = uiState.channels.firstOrNull { it.channel.id == uiState.activeMicChannelId }
+        ?: uiState.channels.firstOrNull()
+
+    Box(modifier.fillMaxSize().background(Pal.groupedBg)) {
+        Column(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Kênh", color = TextPrimary, style = DamType.Title)
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onNavigateToAddChannel),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(PrimaryBrush),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_plus),
-                                contentDescription = "Thêm kênh",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                com.example.damthoai.ui.components.ServerStatusBanner()
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
+                IosLargeTitle(
+                    title = "Kênh",
+                    subtitle = {
                         Text(
-                            uiState.eventName,
-                            color = TextSecondary,
-                            style = DamType.Muted
-                        )
-                        if (uiState.myRoleLabel.isNotBlank()) {
-                            Text(
-                                uiState.myRoleLabel,
-                                color = AccentCyan,
-                                style = DamType.Small11Bold
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(GlassBg)
-                            .border(1.dp, GlassBorder, CircleShape)
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_wifi),
-                            contentDescription = null,
-                            tint = statusColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            statusText,
-                            color = statusColor,
-                            style = DamType.Small11Bold
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-                uiState.channels.firstOrNull { !it.channel.liveCueMessage.isNullOrBlank() }?.let { activeItem ->
-                    activeItem.channel.liveCueMessage?.let { cueText ->
-                        LiveCueCard(cue = LiveCue(message = cueText))
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                uiState.channels.forEach { item ->
-                    val selected = item.channel.id == uiState.activeMicChannelId
-                    val isSpeaking = !item.channel.currentSpeaker.isNullOrBlank()
-                    ChannelCardItem(
-                        item = item,
-                        isSelectedMic = selected,
-                        isSpeaking = isSpeaking,
-                        onCardClick = onNavigateToActiveCall,
-                        onMicClick = { viewModel.selectMicChannel(item.channel.id) },
-                        onMenuClick = { viewModel.openChannelMenu(item) },
-                        onVolumeChange = { viewModel.updateChannelVolume(item.channel.id, it) },
-                        onToggleMute = { viewModel.toggleMuteChannel(item.channel.id, !item.isMuted) }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(GlassBg)
-                        .dashedBorder(ChannelAddBorder, 1.dp, 22.dp)
-                        .clickable(onClick = onNavigateToAddChannel),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "+ Vào thêm kênh bằng QR hoặc PIN",
-                        color = TextSecondary,
-                        style = DamType.Body13Bold
-                    )
-                }
-                Spacer(Modifier.height(100.dp))
-            }
-
-            uiState.roleChangedNotification?.let { notification ->
-                RoleChangedBanner(
-                    visible = true,
-                    changedByName = notification.changedByName,
-                    newRoleTitle = notification.newRoleTitle,
-                    newLevelCode = notification.newLevelCode,
-                    onDismiss = viewModel::dismissRoleChangedBanner
-                )
-            }
-
-            uiState.selectedMenuChannel?.let { selected ->
-                ChannelMenuSheet(
-                    channelItem = selected,
-                    onDismiss = viewModel::closeChannelMenu,
-                    onToggleMute = { isMuted ->
-                        viewModel.toggleMuteChannel(selected.channel.id, isMuted)
-                        viewModel.closeChannelMenu()
-                    },
-                    onLeaveChannel = { viewModel.leaveChannel(selected.channel.id) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun ChannelCardItem(
-    item: ChannelItemUiState,
-    isSelectedMic: Boolean,
-    isSpeaking: Boolean,
-    onCardClick: () -> Unit,
-    onMicClick: () -> Unit,
-    onMenuClick: () -> Unit,
-    onVolumeChange: (Float) -> Unit,
-    onToggleMute: () -> Unit = {}
-) {
-    val shape = RoundedCornerShape(24.dp)
-    val speakingGlow by animateFloatAsState(
-        targetValue = if (isSpeaking) 1f else 0f,
-        animationSpec = tween(durationMillis = 300),
-        label = "channelSpeakingGlow"
-    )
-    val pulse = if (isSpeaking) {
-        val pulseTransition = rememberInfiniteTransition(label = "channelSpeakingPulse")
-        pulseTransition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 850, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "channelSpeakingPulseValue"
-        ).value
-    } else {
-        0.6f
-    }
-    val glowAlpha = speakingGlow * (0.35f + pulse * 0.65f)
-    val icon = when {
-        item.channel.isDefault || item.channel.id == "ch_01" || item.channel.name.contains("Toàn sự kiện", ignoreCase = true) -> Res.drawable.ic_crown
-        item.channel.id == "ch_02" || item.channel.name.contains("Sân khấu", ignoreCase = true) -> Res.drawable.ic_stage
-        else -> Res.drawable.ic_radio
-    }
-    val iconTint = if (icon == Res.drawable.ic_crown) AccentAmber else AccentCyan
-    val cardModifier = Modifier
-        .fillMaxWidth()
-        .then(
-            if (isSelectedMic || speakingGlow > 0.01f) {
-                Modifier.outerGlow(
-                    color = AccentCyan,
-                    corner = 24.dp,
-                    spread = 30.dp,
-                    maxAlpha = (if (isSelectedMic) 0.10f else 0f) + glowAlpha * 0.20f
-                )
-            } else {
-                Modifier
-            }
-        )
-        .clickable(onClick = onCardClick)
-    val cardBorderColor = when {
-        speakingGlow > 0.01f -> AccentCyan.copy(
-            alpha = maxOf(if (isSelectedMic) 0.8f else 0f, glowAlpha)
-        )
-        isSelectedMic -> AccentCyan
-        else -> GlassBorder
-    }
-
-    GlassCard(
-        modifier = cardModifier,
-        shape = shape,
-        backgroundColor = if (isSelectedMic) SelectedChannelBg else GlassBg,
-        borderColor = cardBorderColor,
-        borderWidth = if (isSelectedMic || speakingGlow > 0.01f) 1.5.dp else 1.dp,
-        contentPadding = PaddingValues(
-            horizontal = 10.dp,
-            vertical = 8.dp
-        )
-    ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(GlassBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            item.channel.name,
-                            color = TextPrimary,
-                            style = DamType.Heading.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                            modifier = Modifier.weight(1f, fill = false),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (item.channel.isPriority) {
-                            Spacer(Modifier.width(4.dp))
-                            TagLabel(
-                                "ƯU TIÊN",
-                                color = AccentAmber,
-                                backgroundColor = TagAmberBg
-                            )
-                        }
-                    }
-                    if (isSpeaking) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                item.channel.currentSpeaker?.let { "$it đang nói" } ?: "Đang nói",
-                                color = AccentCyan,
-                                style = DamType.Small.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            SpeakingWaveform()
-                        }
-                    } else {
-                        // Bấm để xem ai đang trong kênh
-                        Text(
-                            "${item.channel.activeMembers} người trong kênh · Xem",
-                            color = TextSecondary,
-                            style = DamType.Small.copy(fontSize = 11.sp),
-                            modifier = Modifier.clickable(onClick = onMenuClick)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier.size(44.dp).clickable(onClick = onMicClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .then(
-                                if (isSelectedMic) {
-                                    Modifier.outerGlow(
-                                        color = AccentCyan,
-                                        corner = 16.dp,
-                                        spread = 6.dp,
-                                        maxAlpha = 0.20f
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clip(CircleShape)
-                            .then(
-                                if (isSelectedMic) {
-                                    Modifier.background(PrimaryBrush, CircleShape)
-                                } else {
-                                    Modifier.background(GlassBg, CircleShape)
-                                }
-                            )
-                            .then(
-                                if (isSelectedMic) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(1.dp, GlassBorder, CircleShape)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_mic),
-                            contentDescription = "Mic phát",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-                Box(
-                    Modifier.size(44.dp).clickable(onClick = onMenuClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(GlassBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_dots),
-                            contentDescription = "Menu",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Nút loa: bấm để tắt/bật nghe kênh này
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleMute),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(if (item.isMuted) Res.drawable.ic_mute else Res.drawable.ic_vol),
-                        contentDescription = if (item.isMuted) "Bật loa kênh" else "Tắt loa kênh",
-                        tint = if (item.isMuted) AccentRed else TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Slider(
-                    value = if (item.isMuted) 0f else item.volume,
-                    onValueChange = onVolumeChange,
-                    enabled = !item.isDucked80 && !item.isMuted,
-                    modifier = Modifier.weight(1f),
-                    thumb = {
-                        Box(
-                            Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(if (item.isDucked80) PureWhite.copy(alpha = 0.75f) else PureWhite)
+                            buildAnnotatedString {
+                                append(uiState.eventName)
+                                append(" · ")
+                                withStyle(SpanStyle(color = Pal.green)) { append("${onlineMembers.size} online") }
+                            },
+                            style = IosType.Footnote,
+                            color = Pal.secondaryLabel
                         )
                     },
-                    track = { sliderState ->
-                        Canvas(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                        ) {
-                            val radius = CornerRadius(size.height / 2)
-                            drawRoundRect(
-                                color = CallVolumeInactive,
-                                cornerRadius = radius
-                            )
-                            val fraction = sliderState.value.coerceIn(0f, 1f)
-                            if (fraction > 0f) {
-                                if (item.isDucked80) {
-                                    drawRoundRect(
-                                        color = CallDuckedFill,
-                                        size = Size(size.width * fraction, size.height),
-                                        cornerRadius = radius
-                                    )
-                                } else {
-                                    val alpha = (0.55f + 0.45f * fraction).coerceIn(0.55f, 1f)
-                                    drawRoundRect(
-                                        brush = cssGradient(90f, PrimaryStart, AccentCyan),
-                                        size = Size(size.width * fraction, size.height),
-                                        cornerRadius = radius,
-                                        alpha = alpha
-                                    )
-                                }
-                            }
+                    trailing = {
+                        NavIconButton(Res.drawable.ic_lock, "Chế độ bỏ túi", Pal.tint, onNavigateToPocketMode)
+                        if (AppStartPrefs.isOrganizer()) {
+                            NavIconButton(Res.drawable.ic_alert, "Gọi khẩn cấp", Pal.red, onNavigateToEmergency)
                         }
+                        NavIconButton(Res.drawable.ic_plus, "Vào thêm kênh", Pal.tint, onNavigateToAddChannel)
                     }
                 )
-                Spacer(Modifier.width(8.dp))
-                if (item.isDucked80) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_lock),
-                            contentDescription = "Khóa âm lượng",
-                            tint = AccentAmber,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        TagLabel(
-                            "HẠ ÂM 80%",
-                            color = AccentAmber,
-                            backgroundColor = TagAmberBg
+
+                ServerStatusBanner(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+
+                if (cueText != null && cueText != dismissedCue) {
+                    LiveCueCard(
+                        cue = LiveCue(message = cueText),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onDismiss = { dismissedCue = cueText }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                if (uiState.channels.isEmpty()) {
+                    IosGroup {
+                        IosRow(
+                            title = "Chưa có kênh",
+                            subtitle = "Quét mã QR của chủ sự kiện để vào kênh",
+                            chevron = true,
+                            showDivider = false,
+                            onClick = onNavigateToAddChannel
                         )
                     }
                 } else {
-                    val isLowVolume = item.volume < 0.30f
-                    Text(
-                        text = if (item.isMuted) "Tắt" else "${(item.volume * 100).toInt()}%",
-                        modifier = Modifier.width(38.dp),
-                        color = if (isLowVolume) TextSecondary.copy(alpha = 0.6f) else TextSecondary,
-                        style = DamType.Small,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    IosGroup {
+                        uiState.channels.forEachIndexed { index, item ->
+                            ChannelRow(
+                                item = item,
+                                isTalkChannel = item.channel.id == uiState.activeMicChannelId,
+                                showDivider = index < uiState.channels.lastIndex,
+                                onClick = { viewModel.selectMicChannel(item.channel.id) },
+                                onLongClick = { viewModel.openChannelMenu(item) }
+                            )
+                        }
+                    }
+                    IosSectionFooter("Chạm một kênh để nói vào kênh đó. Nhấn giữ để tắt tiếng hoặc chỉnh âm lượng.")
                 }
+                Spacer(Modifier.height(24.dp))
             }
+
+            if (talkItem != null) {
+                PttDock(
+                    channelName = talkItem.channel.name,
+                    channelColor = channelColor(talkItem.channel.id),
+                    floorStatus = floorStatus,
+                    holderLabel = { holderId ->
+                        val member = onlineMembers.firstOrNull { it.userId == holderId }
+                        val name = member?.displayName?.takeIf { it.isNotBlank() } ?: "Người khác"
+                        val role = member?.teamRole?.let { TeamRole.fromWire(it).title }
+                        if (role != null) "$name ($role)" else name
+                    }
+                )
+            }
+        }
+
+        uiState.roleChangedNotification?.let { notification ->
+            RoleChangedBanner(
+                visible = true,
+                changedByName = notification.changedByName,
+                newRoleTitle = notification.newRoleTitle,
+                newLevelCode = notification.newLevelCode,
+                onDismiss = viewModel::dismissRoleChangedBanner
+            )
+        }
+
+        uiState.selectedMenuChannel?.let { selected ->
+            ChannelMenuSheet(
+                channelItem = selected,
+                onDismiss = viewModel::closeChannelMenu,
+                onToggleMute = { isMuted ->
+                    viewModel.toggleMuteChannel(selected.channel.id, isMuted)
+                    viewModel.closeChannelMenu()
+                },
+                onLeaveChannel = { viewModel.leaveChannel(selected.channel.id) },
+                onVolumeChange = { viewModel.updateChannelVolume(selected.channel.id, it) }
+            )
         }
     }
 }
 
 @Composable
-private fun SpeakingWaveform() {
-    val transition = rememberInfiniteTransition(label = "speakingWaveform")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * kotlin.math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "speakingWaveformPhase"
-    )
-    Canvas(Modifier.width(18.dp).height(14.dp)) {
-        val barWidth = size.width / 7f
-        val spacing = barWidth * 0.75f
-        repeat(4) { index ->
-            val barHeight = size.height * (0.25f + 0.75f * ((sin(phase + index * 1.1f) + 1f) / 2f))
-            drawRoundRect(
-                color = AccentCyan,
-                topLeft = Offset(
-                    x = index * (barWidth + spacing),
-                    y = (size.height - barHeight) / 2f
-                ),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2f)
+private fun NavIconButton(icon: DrawableResource, description: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = description }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun ChannelRow(
+    item: ChannelItemUiState,
+    isTalkChannel: Boolean,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val color = channelColor(item.channel.id)
+    val speaker = item.channel.currentSpeaker
+    IosRow(
+        title = item.channel.name,
+        leading = { ChannelBadge(item.channel.name, color) },
+        chevron = true,
+        showDivider = showDivider,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        subtitleContent = {
+            val people = "${item.channel.activeMembers} người"
+            Text(
+                buildAnnotatedString {
+                    when {
+                        !speaker.isNullOrBlank() -> withStyle(SpanStyle(color = color)) { append("● $speaker đang nói…") }
+                        item.isMuted -> {
+                            withStyle(SpanStyle(color = Pal.red)) { append("Tắt tiếng") }
+                            append(" · $people")
+                        }
+                        isTalkChannel -> {
+                            withStyle(SpanStyle(color = color)) { append("Đang phát") }
+                            append(" · $people")
+                        }
+                        else -> append("Đang nghe · $people")
+                    }
+                },
+                style = IosType.Footnote,
+                color = Pal.secondaryLabel,
+                maxLines = 1
             )
         }
+    )
+}
+
+/**
+ * Vùng nút nói ở đáy màn Kênh. Nút tròn mang màu kênh đang phát; xám khi người khác giữ lượt.
+ * Lượt nói do máy chủ quyết định, nút chỉ báo bấm / nhả cho [PttController] (giống phím cứng, tai nghe).
+ */
+@Composable
+private fun PttDock(
+    channelName: String,
+    channelColor: Color,
+    floorStatus: FloorStatus,
+    holderLabel: (String?) -> String
+) {
+    val talking = floorStatus is FloorStatus.Talking || floorStatus is FloorStatus.Requesting
+    val busy = floorStatus is FloorStatus.Busy || floorStatus is FloorStatus.Cut
+
+    var seconds by remember { mutableStateOf(0) }
+    LaunchedEffect(talking) {
+        seconds = 0
+        while (talking) {
+            delay(1000)
+            seconds++
+        }
+    }
+
+    val caption = when (floorStatus) {
+        is FloorStatus.Talking, is FloorStatus.Requesting ->
+            "● Đang phát · $channelName · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+        is FloorStatus.Busy -> "${holderLabel(floorStatus.holderId)} đang nói"
+        is FloorStatus.Cut -> "${holderLabel(floorStatus.byId)} đã chen ngang"
+        FloorStatus.Idle -> "$channelName · Giữ để nói"
+    }
+    val buttonText = when {
+        talking -> "Đang nói"
+        busy -> "Kênh bận"
+        else -> "Giữ để nói"
+    }
+    val buttonColor = if (busy) Pal.fill else channelColor
+    val textColor = if (busy) Pal.secondaryLabel else Color.White
+
+    val pulse = if (talking) {
+        rememberInfiniteTransition(label = "ptt-pulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
+            label = "ptt-ring"
+        ).value
+    } else 1f
+
+    val onPress by rememberUpdatedState { PttController.onKeyPressed(PttSource.SCREEN_BUTTON) }
+    val onRelease by rememberUpdatedState { PttController.onKeyReleased(PttSource.SCREEN_BUTTON) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Pal.bar)
+            .padding(top = 0.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Pal.separator))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            caption,
+            style = IosType.Footnote,
+            color = if (talking) channelColor else Pal.secondaryLabel,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+            if (talking) {
+                Box(
+                    Modifier
+                        .size(92.dp)
+                        .scale(pulse)
+                        .clip(CircleShape)
+                        .background(channelColor.copy(alpha = 0.22f))
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(buttonColor)
+                    .semantics { contentDescription = "$buttonText, kênh $channelName" }
+                    .pointerInput(Unit) {
+                        // Luôn nhận cử chỉ kể cả khi bận: nếu gỡ giữa chừng, lần nhả bị mất và PTT kẹt
+                        detectTapGestures(
+                            onPress = {
+                                onPress()
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    onRelease()
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    buttonText,
+                    style = IosType.Footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    color = textColor,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(70.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 

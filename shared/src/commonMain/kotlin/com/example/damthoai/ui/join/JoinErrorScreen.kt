@@ -1,6 +1,7 @@
 package com.example.damthoai.ui.join
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,89 +55,41 @@ fun JoinErrorScreen(
         com.example.damthoai.data.qr.QrJoinFailure.NETWORK -> "Không kết nối được máy chủ"
         null -> "Hãy kiểm tra lại các nguyên nhân thường gặp"
     }
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(110.dp).clip(CircleShape)
-                    .background(AccentAmber.copy(alpha = 0.14f))
-                    .border(1.5.dp, AccentAmber.copy(alpha = 0.5f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_alert),
-                    contentDescription = null,
-                    tint = AccentAmber,
-                    modifier = Modifier.size(54.dp)
-                )
-            }
-            Spacer(Modifier.height(30.dp))
-            Text(
-                "Không vào được kênh",
-                color = TextPrimary,
-                style = DamType.Title,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = errorSubtitle,
-                color = AccentAmber,
-                style = DamType.Body,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(26.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                    .background(GlassBg)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(30.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ErrorReason("Mã QR hoặc PIN sai, hoặc đã bị Trưởng ban đặt lại")
-                ErrorReason("Sự kiện đã kết thúc")
-                ErrorReason("Điện thoại chưa có kết nối mạng")
-            }
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(
-                text = "Quét lại",
-                onClick = onRetryQr,
-                modifier = Modifier.fillMaxWidth(),
-                height = 54.dp
-            )
-            Spacer(Modifier.height(12.dp))
-            SecondaryButton(
-                text = "Nhập PIN",
-                onClick = onSwitchPin,
-                modifier = Modifier.fillMaxWidth(),
-                height = 54.dp
-            )
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(
-                text = "Tạo sự kiện mới",
-                onClick = onNavigateToCreateEvent,
-                iconRes = Res.drawable.ic_plus,
-                modifier = Modifier.fillMaxWidth(),
-                height = 48.dp
-            )
+    val pal = com.example.damthoai.ui.theme.Pal
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(72.dp).clip(CircleShape).background(pal.orange), contentAlignment = Alignment.Center) {
+            Icon(painterResource(Res.drawable.ic_alert), contentDescription = null, tint = com.example.damthoai.ui.theme.PureWhite, modifier = Modifier.size(36.dp))
         }
-    }
-}
-
-@Composable
-private fun ErrorReason(text: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(AccentAmber)
+        Spacer(Modifier.height(18.dp))
+        Text("Không vào được kênh", color = pal.label, style = com.example.damthoai.ui.components.IosType.Title2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(errorSubtitle, color = pal.secondaryLabel, style = com.example.damthoai.ui.components.IosType.Callout, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+        com.example.damthoai.ui.components.IosSectionHeader("Nguyên nhân thường gặp")
+        com.example.damthoai.ui.components.IosGroup {
+            com.example.damthoai.ui.components.IosRow(title = "Mã QR hoặc mã sự kiện sai")
+            com.example.damthoai.ui.components.IosRow(title = "Sự kiện đã kết thúc")
+            com.example.damthoai.ui.components.IosRow(title = "Điện thoại chưa có mạng", showDivider = false)
+        }
+        Spacer(Modifier.weight(1f))
+        com.example.damthoai.ui.components.IosButton("Quét lại", onClick = onRetryQr)
+        Spacer(Modifier.height(10.dp))
+        com.example.damthoai.ui.components.IosButton("Nhập mã sự kiện", onClick = onSwitchPin, filled = false)
+        Text(
+            "Tạo sự kiện mới",
+            color = pal.tint,
+            style = com.example.damthoai.ui.components.IosType.Subhead,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateToCreateEvent).padding(vertical = 14.dp)
         )
-        Spacer(Modifier.size(10.dp))
-        Text(text, color = TextPrimary, style = DamType.Body14Line21)
     }
 }
 

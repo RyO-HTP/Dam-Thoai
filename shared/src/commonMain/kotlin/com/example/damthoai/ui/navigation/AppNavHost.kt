@@ -246,7 +246,9 @@ fun AppNavHost(
             ChannelListScreen(
                 onNavigateToActiveCall = { navController.navigate(AppRoute.ActiveCall.route) },
                 onNavigateToAddChannel = { navController.navigate(AppRoute.ScanQr.route) },
-                viewModel = sharedChannelViewModel
+                viewModel = sharedChannelViewModel,
+                onNavigateToPocketMode = { navController.navigate(AppRoute.PocketMode.route) },
+                onNavigateToEmergency = { navController.navigate(AppRoute.EmergencyCallSelect.route) }
             )
         }
         composable(AppRoute.ChannelMenuSheet.route) {
@@ -474,10 +476,17 @@ fun AppNavHost(
             )
         }
         composable(AppRoute.EventMembers.route) {
+            val channelUiState by sharedChannelViewModel.uiState.collectAsState()
             EventMembersScreen(
-                onBack = { navController.popBackStack() },
+                // Là một tab: không có nút quay lại
+                onBack = null,
                 // Danh mục phòng ban của chủ sự kiện để chuyển người sang phòng ban khác
-                groups = sharedChannelViewModel.uiState.value.catalog
+                groups = channelUiState.catalog,
+                onEmergencyCall = if (AppStartPrefs.isOrganizer()) { memberId ->
+                    selectedEmergencyMemberIds = setOf(memberId)
+                    activeEmergencyAlert = null
+                    navController.navigate(AppRoute.EmergencyActiveCall.route)
+                } else null
             )
         }
         composable(AppRoute.EventEnded.route) {

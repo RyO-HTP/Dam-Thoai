@@ -28,6 +28,6 @@ fun cssGradient(angleDeg: Float, colors: List<Color>): Brush = object : ShaderBr
 fun cssGradient(angleDeg: Float, startColor: Color, endColor: Color): Brush =
     cssGradient(angleDeg, listOf(startColor, endColor))
 
-val PrimaryBrush: Brush get() = cssGradient(135f, listOf(PrimaryStart, PrimaryEnd))
-val DangerBrush: Brush get() = cssGradient(135f, listOf(DangerStart, DangerEnd))
-val SwitchOnBrush: Brush get() = cssGradient(135f, listOf(PrimaryStart, AccentCyan))
+val PrimaryBrush: Brush @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = androidx.compose.ui.graphics.SolidColor(Tint)
+val DangerBrush: Brush @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = androidx.compose.ui.graphics.SolidColor(AccentRed)
+val SwitchOnBrush: Brush @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = androidx.compose.ui.graphics.SolidColor(Pal.green)

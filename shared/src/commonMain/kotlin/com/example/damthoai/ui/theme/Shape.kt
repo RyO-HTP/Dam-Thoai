@@ -5,25 +5,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-val CardShape = RoundedCornerShape(24.dp)
-val ButtonShape = RoundedCornerShape(18.dp)
-val IconBoxShape = RoundedCornerShape(14.dp)
-val InputShape = RoundedCornerShape(18.dp)
+val CardShape = RoundedCornerShape(12.dp)
+val ButtonShape = RoundedCornerShape(12.dp)
+val IconBoxShape = RoundedCornerShape(8.dp)
+val InputShape = RoundedCornerShape(10.dp)
 val TagShape = RoundedCornerShape(7.dp)
 val ChipShape = RoundedCornerShape(50)
-val SheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-val DialogShape = RoundedCornerShape(22.dp)
-val NavBarShape = RoundedCornerShape(32.dp)
+val SheetShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+val DialogShape = RoundedCornerShape(14.dp)
+val NavBarShape = RoundedCornerShape(0.dp)
 val BackButtonShape = IconBoxShape
 val GlassSheetShape = SheetShape
 val PillShape = CircleShape
 
 val DamThoaiShapes = Shapes(
     extraSmall = RoundedCornerShape(7.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp)
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(14.dp)
 )
 
 object Dim {

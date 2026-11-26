@@ -49,7 +49,7 @@ object DamType {
     val Tag11 = Tag.copy(fontSize = 11.sp)
     val Tag12 = Tag.copy(fontSize = 12.sp)
     val Chip = TextStyle(fontFamily = BeVietnamPro, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-    val Button = TextStyle(fontFamily = BeVietnamPro, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    val Button = TextStyle(fontFamily = BeVietnamPro, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
     val Input = Body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     val InputHint = Input
     val DialogButton = Small.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold)

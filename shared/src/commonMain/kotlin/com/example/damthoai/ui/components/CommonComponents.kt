@@ -99,31 +99,14 @@ import com.example.damthoai.ui.theme.TextPlaceholder
 import com.example.damthoai.ui.theme.PureWhite
 import com.example.damthoai.ui.theme.Transparent
 
+/** Quầng sáng của giao diện cũ. Phong cách iOS phẳng không dùng nên giữ chữ ký nhưng không vẽ gì. */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.outerGlow(
     color: Color,
     corner: Dp,
     spread: Dp = 18.dp,
     maxAlpha: Float = 0.25f
-): Modifier = drawBehind {
-    val steps = 10
-    val spreadPx = spread.toPx()
-    val strokeWidth = spreadPx / steps * 1.2f
-    val alphaLimit = maxAlpha.coerceIn(0f, 1f)
-
-    for (step in 1..steps) {
-        val fraction = step.toFloat() / steps
-        val grow = spreadPx * fraction
-        val fade = (1f - fraction) * (1f - fraction)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(-grow, -grow),
-            size = Size(size.width + 2f * grow, size.height + 2f * grow),
-            cornerRadius = CornerRadius(corner.toPx() + grow),
-            alpha = alphaLimit * fade,
-            style = Stroke(width = strokeWidth)
-        )
-    }
-}
+): Modifier = this
 
 @Composable
 fun AvatarCircle(nameOrInitials: String, size: Dp) {
@@ -142,7 +125,7 @@ fun AvatarCircle(nameOrInitials: String, size: Dp) {
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(colors.first, colors.second))),
+            .background(colors.first),
         contentAlignment = Alignment.Center
     ) {
         if (trimmed.isEmpty()) {
@@ -195,7 +178,7 @@ fun GlassTextField(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val focusRequester = remember { FocusRequester() }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(10.dp)
 
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
@@ -236,26 +219,14 @@ fun GlassTextField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (isFocused) {
-                        Modifier.outerGlow(
-                            color = AccentCyan,
-                            corner = 18.dp,
-                            spread = 24.dp,
-                            maxAlpha = 0.45f
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
                 .clip(shape)
                 .background(GlassBg)
                 .border(
-                    width = if (isFocused) 1.5.dp else 1.dp,
+                    width = 1.dp,
                     color = if (isFocused) AccentCyan else GlassBorder,
                     shape = shape
                 )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
@@ -343,7 +314,7 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 54.dp,
+    height: Dp = 50.dp,
     iconRes: DrawableResource? = null
 ) {
     val gradient = if (enabled) {
@@ -352,7 +323,7 @@ fun PrimaryButton(
         Brush.horizontalGradient(listOf(DisabledButtonStart, DisabledButtonEnd))
     }
     Box(
-        modifier = modifier.heightIn(min = maxOf(height, 54.dp)),
+        modifier = modifier.heightIn(min = maxOf(height, 48.dp)),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -365,7 +336,7 @@ fun PrimaryButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = maxOf(height, 54.dp))
+                .heightIn(min = maxOf(height, 48.dp))
                 .clip(ButtonShape)
                 .background(gradient)
                 .clickable(enabled = enabled, onClick = onClick)
@@ -380,12 +351,12 @@ fun PrimaryButton(
                     Icon(
                         painter = painterResource(iconRes),
                         contentDescription = null,
-                        tint = TextPrimary,
+                        tint = if (enabled) PureWhite else TextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(text, style = DamType.Button, color = TextPrimary, textAlign = TextAlign.Center)
+                Text(text, style = DamType.Button, color = if (enabled) PureWhite else TextSecondary, textAlign = TextAlign.Center)
             }
         }
     }
@@ -397,13 +368,13 @@ fun SecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 54.dp,
-    textColor: Color = TextPrimary,
+    height: Dp = 50.dp,
+    textColor: Color = AccentCyan,
     iconRes: DrawableResource? = null
 ) {
     Box(
         modifier = modifier
-            .heightIn(min = maxOf(height, 54.dp))
+            .heightIn(min = maxOf(height, 48.dp))
             .clip(ButtonShape)
             .background(GhostBtnBg)
             .border(1.dp, GhostBtnBorder, ButtonShape)
@@ -435,10 +406,10 @@ fun DangerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 54.dp
+    height: Dp = 50.dp
 ) {
     Box(
-        modifier = modifier.heightIn(min = maxOf(height, 54.dp)),
+        modifier = modifier.heightIn(min = maxOf(height, 48.dp)),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -451,14 +422,14 @@ fun DangerButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = maxOf(height, 54.dp))
+                .heightIn(min = maxOf(height, 48.dp))
                 .clip(ButtonShape)
                 .background(DangerBrush)
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(text, style = DamType.Button, color = TextPrimary, textAlign = TextAlign.Center)
+            Text(text, style = DamType.Button, color = PureWhite, textAlign = TextAlign.Center)
         }
     }
 }
@@ -474,12 +445,20 @@ fun SectionLabel(
 
 @Composable
 fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconBox(
-        iconRes = Res.drawable.ic_back,
-        contentDescription = "Quay lại",
-        onClick = onClick,
+    // Kiểu iOS: mũi tên ‹ màu xanh hệ thống, không có khung
+    Box(
         modifier = modifier
-    )
+            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Icon(
+            painter = painterResource(Res.drawable.ic_back),
+            contentDescription = "Quay lại",
+            tint = AccentCyan,
+            modifier = Modifier.size(24.dp)
+        )
+    }
 }
 
 @Composable
@@ -533,8 +512,8 @@ fun KitSwitch(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 46.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(width = 51.dp, height = 31.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .then(
                     if (checked) Modifier.background(SwitchOnBrush)
                     else Modifier.background(SwitchOff)
@@ -544,9 +523,9 @@ fun KitSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(start = 3.dp)
-                    .size(22.dp)
-                    .offset(x = if (checked) 18.dp else 0.dp)
+                    .padding(start = 2.dp)
+                    .size(27.dp)
+                    .offset(x = if (checked) 20.dp else 0.dp)
                     .clip(CircleShape)
                     .background(PureWhite)
             )

@@ -25,6 +25,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,78 +78,60 @@ fun UserInfoScreen(
         .collectAsState()
     var nameFocused by remember { mutableStateOf(true) }
 
-    DamThoaiBackground(modifier = modifier) {
-        Column(
-            Modifier            .fillMaxSize()
+    val pal = com.example.damthoai.ui.theme.Pal
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
             .statusBarsPadding()
             .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClick = onBack)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Thông tin của bạn", color = TextPrimary, style = DamType.Heading16)
-                    Text("Điền đúng để mọi người điều phối dễ hơn", color = TextSecondary, style = DamType.Muted)
-                }
-                Spacer(Modifier.size(40.dp))
-            }
-
-            Spacer(Modifier.height(16.dp))
-            com.example.damthoai.ui.components.AvatarCircle(
-                nameOrInitials = displayName,
-                size = 72.dp
-            )
-            Spacer(Modifier.height(20.dp))
-
-            ProfileField(
-                label = "Tên hiển thị",
-                value = displayName,
-                onValueChange = { displayName = it },
-                focused = nameFocused,
-                onFocusChanged = { nameFocused = it },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                placeholder = "Nhập tên hiển thị..."
-            )
-            Spacer(Modifier.height(14.dp))
-            ProfileField(
-                label = "Chức vụ",
-                value = roleTitle,
-                onValueChange = { roleTitle = it },
-                focused = false,
-                onFocusChanged = {},
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                placeholder = "Nhập chức vụ..."
-            )
-            Spacer(Modifier.height(14.dp))
-            Column(Modifier.fillMaxWidth()) {
-                Text("Cấp và kênh của bạn", color = TextSecondary, style = DamType.Muted.copy(fontWeight = FontWeight.SemiBold))
-                Spacer(Modifier.height(8.dp))
-                val channelNames = com.example.damthoai.data.TeamChannels.channelsOf(seat)
-                    .joinToString(" + ") { com.example.damthoai.data.TeamChannels.channelName(it, seat.groupName) }
-                LevelOption(
-                    text = "${seat.role.levelLabel} · $channelNames",
-                    selected = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {}
+            .padding(bottom = 16.dp)
+    ) {
+        com.example.damthoai.ui.components.IosNavBar(title = "Thông tin của bạn", onBack = onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            com.example.damthoai.ui.components.IosSectionHeader("Hiển thị với mọi người")
+            com.example.damthoai.ui.components.IosGroup {
+                com.example.damthoai.ui.components.IosTextFieldRow(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = "Tên hiển thị",
+                    placeholder = "Nhập tên của bạn",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    autoFocus = displayName.isBlank()
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Cấp và phòng ban theo mã QR do chủ sự kiện cấp. Chỉ chủ sự kiện được thay đổi.",
-                    color = TextSecondary,
-                    style = DamType.SmallLine16
+                com.example.damthoai.ui.components.IosTextFieldRow(
+                    value = roleTitle,
+                    onValueChange = { roleTitle = it },
+                    label = "Chức vụ",
+                    placeholder = "Ví dụ: Kỹ thuật âm thanh",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    showDivider = false
                 )
             }
-
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(
-                text = "Vào kênh",
-                onClick = { onEnterChannel(displayName.trim(), roleTitle.trim()) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = displayName.isNotBlank(),
-                height = 54.dp
-            )
+            com.example.damthoai.ui.components.IosSectionHeader("Theo mã QR")
+            val channelIds = com.example.damthoai.data.TeamChannels.channelsOf(seat)
+            val channelNames = channelIds.joinToString(" + ") { com.example.damthoai.data.TeamChannels.channelName(it, seat.groupName) }
+            val mainChannel = channelIds.lastOrNull() ?: seat.groupId
+            com.example.damthoai.ui.components.IosGroup {
+                com.example.damthoai.ui.components.IosRow(
+                    title = seat.role.title,
+                    subtitle = "Cấp",
+                    leading = {
+                        com.example.damthoai.ui.components.ChannelBadge(
+                            com.example.damthoai.data.TeamChannels.channelName(mainChannel, seat.groupName),
+                            com.example.damthoai.ui.theme.channelColor(mainChannel)
+                        )
+                    }
+                )
+                com.example.damthoai.ui.components.IosRow(title = channelNames, subtitle = "Kênh", showDivider = false)
+            }
+            com.example.damthoai.ui.components.IosSectionFooter("Cấp và kênh do chủ sự kiện đặt, chỉ chủ sự kiện thay đổi được.")
         }
+        com.example.damthoai.ui.components.IosButton(
+            text = "Vào kênh",
+            onClick = { onEnterChannel(displayName.trim(), roleTitle.trim()) },
+            enabled = displayName.isNotBlank()
+        )
     }
 }
 

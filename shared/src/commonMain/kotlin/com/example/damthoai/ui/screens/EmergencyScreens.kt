@@ -66,6 +66,8 @@ import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.damthoai.resources.*
@@ -110,20 +112,6 @@ data class EmergencyCallParticipant(
     val isSpeaking: Boolean = false
 )
 
-private fun Modifier.emergencyGradient() = drawBehind {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colorStops = arrayOf(
-                0f to DangerText,
-                0.6f to DangerStart,
-                1f to DangerEnd
-            ),
-            center = Offset(size.width * 0.35f, size.height * 0.30f),
-            radius = size.minDimension * 0.9f
-        )
-    )
-}
-
 @Composable
 fun EmergencyCallSelectScreen(
     onBack: () -> Unit,
@@ -153,6 +141,8 @@ fun EmergencyCallSelectScreen(
     )
 }
 
+private val White = androidx.compose.ui.graphics.Color.White
+
 @Composable
 private fun EmergencyCallSelectContent(
     recipients: List<Member>,
@@ -164,93 +154,57 @@ private fun EmergencyCallSelectContent(
     modifier: Modifier = Modifier,
     previewProgress: Float? = null
 ) {
+    val pal = com.example.damthoai.ui.theme.Pal
     val quickTargets = listOf(
-        "Tổng đạo diễn" to recipients
-            .filter { it.level == MemberLevel.LEVEL_1 }
-            .map { it.id }
-            .toSet(),
-        "Cả kênh Hậu cần" to recipients
-            .filter { it.roleTitle.contains("Hậu cần", ignoreCase = true) }
-            .map { it.id }
-            .toSet(),
+        "Chủ sự kiện" to recipients.filter { it.level == MemberLevel.LEVEL_1 }.map { it.id }.toSet(),
         "Toàn sự kiện" to recipients.map { it.id }.toSet()
-    )
+    ).filter { it.second.isNotEmpty() }
 
-    DamThoaiBackground(modifier = modifier, variant = BgVariant.Emergency) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(top = 14.dp, bottom = 26.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Gọi khẩn cấp",
-                        color = TextPrimary,
-                        style = DamType.Title22
-                    )
-                    Text(
-                        text = "Chỉ người được chọn nhận cảnh báo",
-                        color = TextSecondary,
-                        style = DamType.Muted
-                    )
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp)
+    ) {
+        com.example.damthoai.ui.components.IosNavBar(title = "Gọi khẩn cấp", leadingText = "Huỷ", onLeading = onBack)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (quickTargets.isNotEmpty()) {
+                com.example.damthoai.ui.components.IosSectionHeader("Gửi nhanh")
+                com.example.damthoai.ui.components.IosGroup {
+                    quickTargets.forEachIndexed { index, (target, ids) ->
+                        com.example.damthoai.ui.components.IosRow(
+                            title = target,
+                            subtitle = "${ids.size} người",
+                            trailing = { SelectMark(selected = selectedIds == ids) },
+                            showDivider = index < quickTargets.lastIndex,
+                            onClick = { onSelectedIdsChange(ids) }
+                        )
+                    }
                 }
             }
-
-            Spacer(Modifier.height(24.dp))
-            SectionLabel(text = "Gửi nhanh tới", color = DangerText)
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                quickTargets.forEach { (target, targetIds) ->
-                    QuickTargetChip(
-                        text = target,
-                        selected = selectedIds == targetIds,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onSelectedIdsChange(targetIds) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-            SectionLabel(text = "Hoặc chọn người", color = DangerText)
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                recipients.forEach { member ->
-                    EmergencyRecipientCard(
-                        member = member,
-                        selected = member.id in selectedIds,
+            com.example.damthoai.ui.components.IosSectionHeader("Hoặc chọn người")
+            com.example.damthoai.ui.components.IosGroup {
+                recipients.forEachIndexed { index, member ->
+                    com.example.damthoai.ui.components.IosRow(
+                        title = member.name,
+                        subtitle = "${member.roleTitle} · Cấp ${member.level.code}",
+                        leading = { AvatarCircle(nameOrInitials = member.name, size = 36.dp) },
+                        trailing = { SelectMark(selected = member.id in selectedIds) },
+                        showDivider = index < recipients.lastIndex,
                         onClick = {
-                            onSelectedIdsChange(if (member.id in selectedIds) {
-                                selectedIds - member.id
-                            } else {
-                                selectedIds + member.id
-                            })
+                            onSelectedIdsChange(if (member.id in selectedIds) selectedIds - member.id else selectedIds + member.id)
                         }
                     )
                 }
             }
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "Máy người nhận sẽ rung, nháy đèn rồi hai bên nói chuyện qua lại ngay trong app.",
-                color = TextSecondary,
-                style = DamType.Small,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 12.dp)
+            com.example.damthoai.ui.components.IosSectionFooter(
+                "Máy người nhận sẽ rung, nháy đèn rồi hai bên nói chuyện qua lại ngay trong app. Các kênh khác tự hạ âm."
             )
+            Spacer(Modifier.height(16.dp))
+        }
+        Box(Modifier.padding(horizontal = 16.dp)) {
             HoldToCallButton(
                 selectedIds = selectedIds,
                 onCall = onCall,
@@ -261,91 +215,25 @@ private fun EmergencyCallSelectContent(
     }
 }
 
+/** Dấu chọn kiểu iOS: vòng tròn rỗng, chọn thì tô đỏ có dấu ✓. */
 @Composable
-private fun QuickTargetChip(
-    text: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val fillColor = if (selected) AccentRed else GlassBg
-    val borderColor = if (selected) AccentRed else GlassBorder
-    val textColor = if (selected) TextPrimary else TextSecondary
+private fun SelectMark(selected: Boolean) {
+    val pal = com.example.damthoai.ui.theme.Pal
     Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
+        modifier = Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(if (selected) pal.red else Transparent)
+            .border(1.5.dp, if (selected) pal.red else pal.tertiaryLabel, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(fillColor)
-                .border(1.dp, borderColor, RoundedCornerShape(50))
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = text,
-                color = textColor,
-                style = DamType.Tag11.copy(fontWeight = FontWeight.SemiBold),
-                textAlign = TextAlign.Center
+        if (selected) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_check),
+                contentDescription = "Đã chọn",
+                tint = White,
+                modifier = Modifier.size(14.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun EmergencyRecipientCard(
-    member: Member,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(GlassBg)
-            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AvatarCircle(nameOrInitials = member.name, size = 42.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = member.name,
-                color = TextPrimary,
-                style = DamType.Body.copy(fontWeight = FontWeight.SemiBold)
-            )
-            Text(
-                text = "${member.roleTitle} · Cấp ${member.level.code}",
-                color = TextSecondary,
-                style = DamType.Small
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) AccentRed else GlassBg.copy(alpha = 0f))
-                .border(
-                    width = 2.dp,
-                    color = if (selected) AccentRed else TextPrimary.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(8.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_check),
-                    contentDescription = "Đã chọn",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
         }
     }
 }
@@ -357,6 +245,7 @@ private fun HoldToCallButton(
     onShortHold: () -> Unit,
     previewProgress: Float? = null
 ) {
+    val pal = com.example.damthoai.ui.theme.Pal
     val enabled = selectedIds.isNotEmpty()
     var isHolding by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -371,110 +260,75 @@ private fun HoldToCallButton(
             progress = 0f
             return@LaunchedEffect
         }
-
         val startNanos = withFrameNanos { it }
         while (isHolding && progress < 1f) {
             val elapsedNanos = withFrameNanos { it } - startNanos
             progress = (elapsedNanos / 2_000_000_000f).coerceIn(0f, 1f)
         }
-        if (isHolding && progress >= 1f) {
-            progress = 1f
-        }
+        if (isHolding && progress >= 1f) progress = 1f
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .offset(y = 10.dp)
-                .shadow(30.dp, ButtonShape, spotColor = DangerShadow)
-                .background(Transparent, ButtonShape)
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (previewProgress == null && enabled) {
-                        Modifier.pointerInput(enabled) {
-                            detectTapGestures(
-                                onPress = {
-                                    isHolding = true
-                                    try {
-                                        val holdStartedAt = monotonicMillis()
-                                        val releasedBeforeTimeout =
-                                            withTimeoutOrNull(2_000L) {
-                                                tryAwaitRelease()
-                                            }
-                                        val heldDuration =
-                                            monotonicMillis() - holdStartedAt
-                                        when {
-                                            releasedBeforeTimeout == null ||
-                                                    (releasedBeforeTimeout == true &&
-                                                            heldDuration >= 2_000L) -> {
-                                                progress = 1f
-                                                haptic.performHapticFeedback(
-                                                    HapticFeedbackType.LongPress
-                                                )
-                                                currentOnCall(currentSelectedIds)
-                                            }
-                                            releasedBeforeTimeout == true ->
-                                                currentOnShortHold()
+            .height(54.dp)
+            .then(
+                if (previewProgress == null && enabled) {
+                    Modifier.pointerInput(enabled) {
+                        detectTapGestures(
+                            onPress = {
+                                isHolding = true
+                                try {
+                                    val holdStartedAt = monotonicMillis()
+                                    val releasedBeforeTimeout = withTimeoutOrNull(2_000L) { tryAwaitRelease() }
+                                    val heldDuration = monotonicMillis() - holdStartedAt
+                                    when {
+                                        releasedBeforeTimeout == null ||
+                                            (releasedBeforeTimeout == true && heldDuration >= 2_000L) -> {
+                                            progress = 1f
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            currentOnCall(currentSelectedIds)
                                         }
-                                    } finally {
-                                        isHolding = false
+                                        releasedBeforeTimeout == true -> currentOnShortHold()
                                     }
+                                } finally {
+                                    isHolding = false
                                 }
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .alpha(if (enabled) 1f else 0.62f)
-                .clip(ButtonShape)
-                .background(
-                    if (enabled) {
-                        DangerBrush
-                    } else {
-                        Brush.horizontalGradient(
-                            listOf(DisabledButtonStart, DisabledButtonEnd)
+                            }
                         )
                     }
-                ),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(displayedProgress)
-                    .background(DangerEnd)
+                } else {
+                    Modifier
+                }
             )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_alert),
-                    contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Giữ 2 giây để gọi",
-                    color = TextPrimary,
-                    style = DamType.Button,
-                    textAlign = TextAlign.Center
-                )
-            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (enabled) pal.red else pal.fill),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(displayedProgress)
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f))
+        )
+        Row(
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_alert),
+                contentDescription = null,
+                tint = if (enabled) White else pal.secondaryLabel,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (enabled) "Giữ 2 giây để gọi" else "Chọn người nhận",
+                color = if (enabled) White else pal.secondaryLabel,
+                style = DamType.Button,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -491,74 +345,66 @@ fun EmergencyAlertIncomingScreen(
     val alert by alertFlow.collectAsState()
     val isVibrating by isVibratingFlow.collectAsState()
     val isFlashing by isFlashingFlow.collectAsState()
+    val pal = com.example.damthoai.ui.theme.Pal
 
-    DamThoaiBackground(modifier = modifier, variant = BgVariant.Emergency) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(top = 18.dp, bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "CẢNH BÁO KHẨN CẤP",
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(TagRedBg)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                color = TagRedText,
-                style = DamType.Tag12
-            )
-            Spacer(Modifier.height(30.dp))
-            EmergencyAlertOrb()
-            Spacer(Modifier.height(44.dp))
-            Text(
-                text = alert?.let { "${it.fromName} gọi khẩn cấp" }.orEmpty(),
-                color = TextPrimary,
-                style = DamType.Title26,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = alert?.let {
-                    "${it.fromRole} · ${if (it.isDirectCall) "gọi riêng bạn" else "gọi toàn kênh"}"
-                }.orEmpty(),
-                color = TextSecondary,
-                style = DamType.Body,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AlertStatusChip(
-                    iconRes = Res.drawable.ic_zap,
-                    text = "Đang rung",
-                    active = isVibrating
-                )
-                AlertStatusChip(
-                    iconRes = Res.drawable.ic_light,
-                    text = "Đèn flash đang nháy",
-                    active = isFlashing
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            DangerButton(
-                text = "Trả lời",
-                onClick = onAccept,
-                modifier = Modifier.fillMaxWidth(),
-                height = 60.dp
-            )
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(
-                text = "Để sau",
-                onClick = onDecline,
-                modifier = Modifier.fillMaxWidth()
-            )
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.red)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp)
+            .padding(top = 18.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "CẢNH BÁO KHẨN CẤP",
+            color = White.copy(alpha = 0.85f),
+            style = com.example.damthoai.ui.components.IosType.CaptionBold
+        )
+        Spacer(Modifier.weight(1f))
+        EmergencyAlertOrb()
+        Spacer(Modifier.height(32.dp))
+        Text(
+            text = alert?.let { "${it.fromName} gọi khẩn cấp" }.orEmpty(),
+            color = White,
+            style = com.example.damthoai.ui.components.IosType.LargeTitle,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = alert?.let { "${it.fromRole} · ${if (it.isDirectCall) "gọi riêng bạn" else "gọi toàn kênh"}" }.orEmpty(),
+            color = White.copy(alpha = 0.85f),
+            style = com.example.damthoai.ui.components.IosType.Body,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AlertStatusChip(iconRes = Res.drawable.ic_zap, text = "Đang rung", active = isVibrating)
+            AlertStatusChip(iconRes = Res.drawable.ic_light, text = "Đèn đang nháy", active = isFlashing)
         }
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(White)
+                .clickable(onClick = onAccept),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Trả lời", color = pal.red, style = DamType.Button)
+        }
+        Text(
+            "Để sau",
+            color = White,
+            style = com.example.damthoai.ui.components.IosType.Body,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onDecline)
+                .padding(vertical = 16.dp)
+        )
     }
 }
 
@@ -566,45 +412,29 @@ fun EmergencyAlertIncomingScreen(
 private fun EmergencyAlertOrb() {
     val transition = rememberInfiniteTransition(label = "emergency_alert_pulse")
     val pulse by transition.animateFloat(
-        initialValue = 0.84f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "emergency_alert_alpha"
+        initialValue = 0.9f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(animation = tween(durationMillis = 950), repeatMode = RepeatMode.Reverse),
+        label = "emergency_alert_scale"
     )
-
-    Box(
-        modifier = Modifier.size(210.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(
-                color = AccentRed.copy(alpha = 0.08f),
-                radius = size.minDimension / 2f - 20.dp.toPx(),
-                style = Stroke(width = 40.dp.toPx())
-            )
-            drawCircle(
-                color = AccentRed.copy(alpha = 0.16f),
-                radius = size.minDimension / 2f - 29.dp.toPx(),
-                style = Stroke(width = 18.dp.toPx())
-            )
-        }
+    val red = com.example.damthoai.ui.theme.Pal.red
+    Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier
-                .size(130.dp)
-                .shadow(28.dp, CircleShape, spotColor = DangerShadow)
-                .clip(CircleShape)
-                .emergencyGradient()
-                .alpha(pulse),
+            Modifier
+                .size(200.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .background(White.copy(alpha = 0.14f), CircleShape)
+        )
+        Box(Modifier.size(150.dp).background(White.copy(alpha = 0.22f), CircleShape))
+        Box(
+            Modifier.size(108.dp).clip(CircleShape).background(White),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(Res.drawable.ic_alert),
                 contentDescription = "Cảnh báo khẩn cấp",
-                tint = TextPrimary,
-                modifier = Modifier.size(58.dp)
+                tint = red,
+                modifier = Modifier.size(52.dp)
             )
         }
     }
@@ -619,20 +449,14 @@ private fun AlertStatusChip(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(GlassBg)
-            .border(1.dp, GlassBorder, RoundedCornerShape(50))
-            .alpha(if (active) 1f else 0.38f)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .background(White.copy(alpha = 0.18f))
+            .alpha(if (active) 1f else 0.45f)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = DangerText,
-            modifier = Modifier.size(16.dp)
-        )
+        Icon(painter = painterResource(iconRes), contentDescription = null, tint = White, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(text = text, color = TextPrimary, style = DamType.Small)
+        Text(text = text, color = White, style = com.example.damthoai.ui.components.IosType.Footnote)
     }
 }
 
@@ -646,16 +470,11 @@ fun EmergencyActiveCallScreen(
     val displayParticipants = caller?.let { alert ->
         val callerTemplate = activeParticipants.firstOrNull()
         val callerParticipant = callerTemplate?.copy(
-            member = callerTemplate.member.copy(
-                name = alert.fromName,
-                roleTitle = alert.fromRole
-            ),
+            member = callerTemplate.member.copy(name = alert.fromName, roleTitle = alert.fromRole),
             status = "${alert.fromRole} · đang nói",
             isSpeaking = true
         )
-        listOfNotNull(callerParticipant) + activeParticipants.filterNot {
-            it.member.name == alert.fromName
-        }
+        listOfNotNull(callerParticipant) + activeParticipants.filterNot { it.member.name == alert.fromName }
     } ?: activeParticipants
     val isTalking by PttController.isPttActive.collectAsState()
     val windowInfo = LocalWindowInfo.current
@@ -690,123 +509,70 @@ private fun EmergencyActiveCallContent(
     onEndCall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    DamThoaiBackground(modifier = modifier, variant = BgVariant.Emergency) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(top = 14.dp, bottom = 26.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                BackButton(onClick = onEndCall, modifier = Modifier.align(Alignment.CenterStart))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 52.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Cuộc gọi khẩn cấp",
-                        color = TextPrimary,
-                        style = DamType.Heading16
-                    )
-                    Text(
-                        text = "Các kênh khác đã hạ âm",
-                        color = TextSecondary,
-                        style = DamType.Muted
+    val pal = com.example.damthoai.ui.theme.Pal
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(pal.groupedBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp)
+    ) {
+        com.example.damthoai.ui.components.IosNavBar(title = "Kênh khẩn", trailingText = "Kết thúc", onTrailing = onEndCall)
+        Text(
+            "● Các kênh khác đã hạ âm",
+            color = pal.red,
+            style = com.example.damthoai.ui.components.IosType.Footnote,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+        )
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            com.example.damthoai.ui.components.IosSectionHeader("Trong cuộc gọi · ${participants.size}")
+            com.example.damthoai.ui.components.IosGroup {
+                participants.forEachIndexed { index, participant ->
+                    EmergencyParticipantRow(
+                        participant = participant,
+                        isUserTalking = isTalking,
+                        showDivider = index < participants.lastIndex
                     )
                 }
-                Spacer(Modifier.size(40.dp).align(Alignment.CenterEnd))
             }
-
-            Spacer(Modifier.height(16.dp))
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                borderColor = AccentRed.copy(alpha = 0.5f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    participants.forEach { participant ->
-                        EmergencyParticipantRow(
-                            participant = participant,
-                            isUserTalking = isTalking
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 150.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                EmergencyPttButton(isTalking = isTalking)
-            }
-
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.height(12.dp))
-            SecondaryButton(
-                text = "Kết thúc cuộc gọi",
-                onClick = onEndCall,
-                modifier = Modifier.fillMaxWidth(),
-                height = 54.dp,
-                textColor = DangerText
-            )
         }
+        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+            EmergencyPttButton(isTalking = isTalking)
+        }
+        Text(
+            if (isTalking) "Đang nói…" else "Giữ để nói",
+            color = if (isTalking) pal.red else pal.secondaryLabel,
+            style = com.example.damthoai.ui.components.IosType.Footnote,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
 @Composable
 private fun EmergencyParticipantRow(
     participant: EmergencyCallParticipant,
-    isUserTalking: Boolean
+    isUserTalking: Boolean,
+    showDivider: Boolean
 ) {
-    val isSpeaking = participant.isSpeaking ||
-            (participant.member.name == "Minh Hậu" && isUserTalking)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AvatarCircle(nameOrInitials = participant.member.name, size = 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (participant.member.name == "Minh Hậu") {
-                    "${participant.member.name} (bạn)"
-                } else {
-                    participant.member.name
-                },
-                color = TextPrimary,
-                style = DamType.Body.copy(fontWeight = FontWeight.SemiBold)
-            )
-            Text(
-                text = if (participant.member.name == "Minh Hậu" && isUserTalking) {
-                    "đang nói"
-                } else {
-                    participant.status
-                },
-                color = if (isSpeaking) DangerText else TextSecondary,
-                style = DamType.Small
-            )
-        }
-        if (isSpeaking) {
-            SpeakingWaveform()
-        }
-    }
+    val pal = com.example.damthoai.ui.theme.Pal
+    val isMe = participant.member.name == "Minh Hậu"
+    val isSpeaking = participant.isSpeaking || (isMe && isUserTalking)
+    com.example.damthoai.ui.components.IosRow(
+        title = if (isMe) "${participant.member.name} (bạn)" else participant.member.name,
+        subtitle = if (isMe && isUserTalking) "đang nói" else participant.status,
+        subtitleColor = if (isSpeaking) pal.red else pal.secondaryLabel,
+        leading = { AvatarCircle(nameOrInitials = participant.member.name, size = 36.dp) },
+        trailing = { if (isSpeaking) SpeakingWaveform() },
+        showDivider = showDivider
+    )
 }
 
 @Composable
 private fun SpeakingWaveform() {
+    val waveColor = com.example.damthoai.ui.theme.Pal.red
     Canvas(Modifier.size(width = 26.dp, height = 24.dp)) {
         val centerY = size.height / 2f
         val heights = listOf(7f, 14f, 20f, 13f, 8f)
@@ -815,7 +581,7 @@ private fun SpeakingWaveform() {
         heights.forEachIndexed { index, height ->
             val x = index * gap + strokeWidth
             drawLine(
-                color = DangerText,
+                color = waveColor,
                 start = Offset(x, centerY - height.dp.toPx() / 2f),
                 end = Offset(x, centerY + height.dp.toPx() / 2f),
                 strokeWidth = strokeWidth,
@@ -827,23 +593,21 @@ private fun SpeakingWaveform() {
 
 @Composable
 private fun EmergencyPttButton(isTalking: Boolean) {
-    Box(
-        modifier = Modifier.size(214.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
+    val red = com.example.damthoai.ui.theme.Pal.red
+    Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+        if (isTalking) {
+            Box(Modifier.size(170.dp).background(red.copy(alpha = 0.18f), CircleShape))
+        }
+        Column(
             modifier = Modifier
-                .size(214.dp)
-                .background(DangerStart.copy(alpha = if (isTalking) 0.16f else 0.08f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(178.dp)
-                .background(DangerStart.copy(alpha = if (isTalking) 0.30f else 0.18f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(150.dp)
+                .size(130.dp)
+                .graphicsLayer {
+                    val scale = if (isTalking) 0.96f else 1f
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .background(red)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
@@ -856,36 +620,15 @@ private fun EmergencyPttButton(isTalking: Boolean) {
                         }
                     )
                 },
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .size(150.dp)
-                    .shadow(28.dp, CircleShape, spotColor = DangerShadow)
-                    .clip(CircleShape)
-                    .emergencyGradient()
-                    .graphicsLayer {
-                        val scale = if (isTalking) 0.97f else 1f
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_mic),
-                    contentDescription = "Giữ để nói",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(38.dp)
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "GIỮ ĐỂ NÓI",
-                    color = TextPrimary,
-                    style = DamType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                    textAlign = TextAlign.Center
-                )
-            }
+            Icon(
+                painter = painterResource(Res.drawable.ic_mic),
+                contentDescription = "Giữ để nói",
+                tint = White,
+                modifier = Modifier.size(40.dp)
+            )
         }
     }
 }

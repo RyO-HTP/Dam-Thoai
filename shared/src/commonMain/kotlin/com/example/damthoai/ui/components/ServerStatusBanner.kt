@@ -59,8 +59,7 @@ fun ServerStatusBanner(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .background(com.example.damthoai.ui.theme.Pal.cell)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -79,7 +78,7 @@ fun ServerStatusBanner(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(8.dp))
             Text(
                 "Thử lại",
-                color = Color.Black,
+                color = Color.White,
                 style = DamType.Body14SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))

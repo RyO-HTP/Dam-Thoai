@@ -1,8 +1,6 @@
 package com.example.damthoai.ui.screens
 
-import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,32 +22,42 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.damthoai.data.AppStartPrefs
 import com.example.damthoai.resources.*
-import com.example.damthoai.ui.components.BackButton
+import com.example.damthoai.service.DamThoaiCallManager
+import com.example.damthoai.ui.components.AvatarCircle
 import com.example.damthoai.ui.components.BgVariant
 import com.example.damthoai.ui.components.DamThoaiBackground
+import com.example.damthoai.ui.components.IosBadge
+import com.example.damthoai.ui.components.IosGroup
+import com.example.damthoai.ui.components.IosLargeTitle
+import com.example.damthoai.ui.components.IosNavBar
+import com.example.damthoai.ui.components.IosRow
+import com.example.damthoai.ui.components.IosType
 import com.example.damthoai.ui.components.KitDialog
 import com.example.damthoai.ui.components.TagLabel
-import com.example.damthoai.ui.theme.AccentAmber
-import com.example.damthoai.ui.theme.AccentCyan
-import com.example.damthoai.ui.theme.DamType
 import com.example.damthoai.ui.theme.DangerBrush
-import com.example.damthoai.ui.theme.GlassBg
-import com.example.damthoai.ui.theme.GlassBorder
-import com.example.damthoai.ui.theme.TextPrimary
-import com.example.damthoai.ui.theme.TextSecondary
+import com.example.damthoai.ui.theme.Pal
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
+/**
+ * Khung chung cho các màn con: thanh điều hướng iOS ("‹ Quay lại" + tiêu đề), nội dung cuộn.
+ * Màn không có nút quay lại thì dùng tiêu đề lớn.
+ */
 @Composable
 fun ScreenFrame(
     title: String,
@@ -57,6 +65,10 @@ fun ScreenFrame(
     modifier: Modifier = Modifier,
     variant: BgVariant = BgVariant.Default,
     bottomPadding: Dp = 16.dp,
+    backLabel: String = "",
+    trailingText: String? = null,
+    trailingEnabled: Boolean = true,
+    onTrailing: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     DamThoaiBackground(modifier = modifier, variant = variant) {
@@ -65,30 +77,27 @@ fun ScreenFrame(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = bottomPadding)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBack != null) {
-                    BackButton(onClick = onBack)
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    color = TextPrimary,
-                    style = DamType.Title21
+            if (onBack != null) {
+                IosNavBar(
+                    title = title,
+                    onBack = onBack,
+                    backLabel = backLabel,
+                    trailingText = trailingText,
+                    trailingEnabled = trailingEnabled,
+                    trailingBold = true,
+                    onTrailing = onTrailing
                 )
+            } else {
+                IosLargeTitle(title)
             }
-            Spacer(Modifier.height(12.dp))
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content
             )
@@ -96,32 +105,25 @@ fun ScreenFrame(
     }
 }
 
+/** Ô biểu tượng kiểu iOS: nền màu, biểu tượng trắng. */
 @Composable
 fun ScreenIcon(
     iconRes: DrawableResource,
-    tint: androidx.compose.ui.graphics.Color = AccentCyan,
+    tint: Color = Pal.tint,
     modifier: Modifier = Modifier,
-    boxSize: Dp = 42.dp,
-    iconSize: Dp = 20.dp,
-    shape: Shape = RoundedCornerShape(14.dp)
+    boxSize: Dp = 30.dp,
+    iconSize: Dp = 18.dp,
+    shape: Shape = RoundedCornerShape(boxSize * 0.27f)
 ) {
     Box(
-        modifier = modifier
-            .size(boxSize)
-            .clip(shape)
-            .background(GlassBg)
-            .border(1.dp, GlassBorder, shape),
+        modifier = modifier.size(boxSize).clip(shape).background(tint),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(iconSize)
-        )
+        Icon(painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(iconSize))
     }
 }
 
+/** Một dòng đứng riêng (nền ô trắng bo góc) có biểu tượng, tiêu đề, dòng phụ và mũi tên. */
 @Composable
 fun ActionRow(
     iconRes: DrawableResource,
@@ -133,28 +135,22 @@ fun ActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(GlassBg)
-            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(Pal.cell)
             .clickable(onClick = onClick)
-            .padding(14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ScreenIcon(iconRes)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, style = DamType.Heading)
-            Text(subtitle, color = TextSecondary, style = DamType.Small)
+            Text(title, color = Pal.label, style = IosType.Body)
+            if (subtitle.isNotBlank()) Text(subtitle, color = Pal.secondaryLabel, style = IosType.Footnote)
         }
         if (tag != null) {
-            TagLabel(text = tag, color = AccentAmber)
+            TagLabel(text = tag, color = Pal.orange)
         } else {
-            Icon(
-                painter = painterResource(Res.drawable.ic_chev),
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
+            Text("›", style = IosType.Body, color = Pal.tertiaryLabel)
         }
     }
 }
@@ -162,16 +158,14 @@ fun ActionRow(
 @Composable
 fun SectionLabel(text: String) {
     Text(
-        text = text,
-        color = TextSecondary,
-        style = DamType.Heading,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+        text = text.uppercase(),
+        color = Pal.secondaryLabel,
+        style = IosType.Footnote,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp)
     )
 }
 
-/**
- * Màn hình Cài đặt chính của ứng dụng (SettingsScreen)
- */
+/** Tab Cài đặt: hồ sơ, rảnh tay & âm thanh, kết nối, quản lý sự kiện, rời sự kiện. */
 @Composable
 fun SettingsScreen(
     onProfile: () -> Unit,
@@ -182,51 +176,72 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+    val callManager = remember { DamThoaiCallManager.getInstance() }
+    val members by callManager.onlineMembers.collectAsState()
+    val myId = remember { AppStartPrefs.getUserId() }
+    val me = members.firstOrNull { it.userId == myId }
+    val name = me?.displayName?.takeIf { it.isNotBlank() } ?: AppStartPrefs.getDisplayName().ifBlank { "Chưa đặt tên" }
+    val roleTitle = me?.roleTitle?.takeIf { it.isNotBlank() } ?: AppStartPrefs.getRoleTitle()
 
-    ScreenFrame(title = "Cài đặt", onBack = null, modifier = modifier) {
-        SectionLabel("TÀI KHOẢN & SỰ KIỆN")
-        ActionRow(
-            iconRes = Res.drawable.ic_user,
-            title = "Hồ sơ cá nhân",
-            subtitle = "Tên hiển thị, cấp bậc và mã định danh",
-            onClick = onProfile
-        )
-        ActionRow(
-            iconRes = Res.drawable.ic_crown,
-            title = "Quản lý sự kiện",
-            subtitle = "Cấu hình kênh, mã pin và thành viên",
-            onClick = onManageEvent
-        )
-
-        Spacer(Modifier.height(4.dp))
-        SectionLabel("KẾT NỐI & ÂM THANH")
-        ActionRow(
-            iconRes = Res.drawable.ic_wifi,
-            title = "Kết nối đa tầng",
-            subtitle = "Internet, Mạng nội bộ & Bluetooth LE",
-            onClick = onMultiLevel
-        )
-        ActionRow(
-            iconRes = Res.drawable.ic_mic,
-            title = "Âm thanh rảnh tay & Khử ồn",
-            subtitle = "Tối ưu hóa PTT và truyền giọng nói",
-            onClick = onHandsFree
-        )
-
-        Spacer(Modifier.height(4.dp))
-        SectionLabel("HỆ THỐNG")
-        ActionRow(
-            iconRes = Res.drawable.ic_chev,
-            title = "Rời khỏi sự kiện",
-            subtitle = "Thoát khỏi sự kiện hiện tại và chọn sự kiện mới",
-            onClick = { showLeaveDialog = true }
-        )
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(Pal.groupedBg)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+    ) {
+        IosLargeTitle("Cài đặt")
+        Spacer(Modifier.height(8.dp))
+        IosGroup {
+            IosRow(
+                title = name,
+                subtitle = listOf(roleTitle, "Hồ sơ").filter { it.isNotBlank() }.joinToString(" · "),
+                leading = { AvatarCircle(name, 52.dp) },
+                chevron = true,
+                showDivider = false,
+                onClick = onProfile
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        IosGroup {
+            IosRow(
+                title = "Rảnh tay & âm thanh",
+                leading = { IosBadge("♪", Pal.pink) },
+                chevron = true,
+                onClick = onHandsFree
+            )
+            IosRow(
+                title = "Kết nối",
+                leading = { IosBadge("⇄", Pal.tint) },
+                value = "Internet",
+                chevron = true,
+                onClick = onMultiLevel
+            )
+            IosRow(
+                title = "Quản lý sự kiện",
+                leading = { IosBadge("★", Pal.orange) },
+                value = if (AppStartPrefs.isOrganizer()) null else "Chủ sự kiện",
+                chevron = true,
+                showDivider = false,
+                onClick = onManageEvent
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        IosGroup {
+            IosRow(
+                title = "Rời sự kiện",
+                titleColor = Pal.red,
+                showDivider = false,
+                onClick = { showLeaveDialog = true }
+            )
+        }
+        Spacer(Modifier.height(24.dp))
     }
 
     if (showLeaveDialog) {
         KitDialog(
             title = "Rời khỏi sự kiện?",
-            description = "Bạn sẽ cần quét mã QR hoặc nhập mã PIN để tham gia lại sự kiện này.",
+            description = "Bạn sẽ cần quét mã QR hoặc nhập mã sự kiện để vào lại.",
             primaryButtonText = "Rời sự kiện",
             secondaryButtonText = "Ở lại",
             onPrimaryClick = {
