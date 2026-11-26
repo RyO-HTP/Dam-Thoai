@@ -47,7 +47,9 @@ fun ServerStatusBanner(modifier: Modifier = Modifier) {
         is ServerStatus.Searching -> Triple(
             AccentAmber, "Đang kết nối máy chủ…", "Máy chủ đám mây có thể mất tới 1 phút để khởi động lần đầu."
         )
-        is ServerStatus.NotFound -> Triple(
+        is ServerStatus.NotFound -> if (s.rejectReason.isNotBlank()) Triple(
+            AccentRed, "Máy chủ từ chối kết nối", s.rejectReason
+        ) else Triple(
             AccentRed,
             "Không tìm thấy máy chủ",
             "Kiểm tra kết nối Internet (Wi-Fi hoặc 4G). App sẽ tự thử lại." +

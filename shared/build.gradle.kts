@@ -8,6 +8,33 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
+// TV1: mã truy cập Signaling Server (SIGNALING_TOKEN) gắn vào app lúc build, KHÔNG ghi trong code.
+// Máy cá nhân: thêm damthoai.signalingToken=... vào ~/.gradle/gradle.properties.
+// CI iOS: secret DAMTHOAI_SIGNALING_TOKEN. Để trống = app không gửi mã (máy chủ chưa bật mã vẫn vào được).
+val signalingToken: String = ((findProperty("damthoai.signalingToken") as String?)
+    ?: System.getenv("DAMTHOAI_SIGNALING_TOKEN") ?: "").trim()
+require(signalingToken.matches(Regex("[A-Za-z0-9_\\-]*"))) {
+    "damthoai.signalingToken chỉ được chứa chữ, số, dấu _ và -"
+}
+val generatedSecretsDir = layout.buildDirectory.dir("generated/damthoaiSecrets/kotlin")
+val generateSignalingSecrets by tasks.registering {
+    val token = signalingToken
+    val outDir = generatedSecretsDir
+    inputs.property("token", token)
+    outputs.dir(outDir)
+    doLast {
+        val file = outDir.get().file("com/example/damthoai/network/SignalingSecrets.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package com.example.damthoai.network\n\n" +
+                "/** Sinh tự động lúc build từ shared/build.gradle.kts. Không sửa tay. */\n" +
+                "internal object SignalingSecrets {\n" +
+                "    const val TOKEN: String = \"$token\"\n" +
+                "}\n"
+        )
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -26,6 +53,7 @@ kotlin {
     }
 
     sourceSets {
+        commonMain.configure { kotlin.srcDir(generateSignalingSecrets) }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

@@ -16,6 +16,7 @@ import com.example.damthoai.network.ServerLocator
 import com.example.damthoai.network.SignalingClient
 import com.example.damthoai.network.SignalingConnectionState
 import com.example.damthoai.network.SignalingEvent
+import com.example.damthoai.network.SignalingSecrets
 import com.example.damthoai.network.model.CatalogEntry
 import com.example.damthoai.network.model.OnlineMember
 import com.example.damthoai.network.model.RegisterMessage
@@ -63,7 +64,8 @@ sealed class ServerStatus {
     data class Connected(val url: String) : ServerStatus()
     object Reconnecting : ServerStatus()
     object Searching : ServerStatus()
-    data class NotFound(val lastUrl: String) : ServerStatus()
+    /** [rejectReason] khác rỗng khi máy chủ có trả lời nhưng từ chối (sai mã truy cập...) */
+    data class NotFound(val lastUrl: String, val rejectReason: String = "") : ServerStatus()
 }
 
 /**
@@ -399,6 +401,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             adminCode = if (organizer) AppStartPrefs.getAdminCode().ifBlank { null } else null,
             restore = organizer && restoring,
             verifyEvent = !organizer && verifyingJoin,
+            deviceKey = AppStartPrefs.getDeviceKey(),
+            token = SignalingSecrets.TOKEN.ifBlank { null },
             // Chỉ gửi danh mục khi chủ sự kiện đã tự sửa (chưa sửa thì giữ bản đang có trên server)
             catalog = if (organizer) {
                 AppStartPrefs.getCatalog()?.map { CatalogEntry(it.id, it.name) }
@@ -478,7 +482,10 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                 if (url != null && connectTo(url)) continue
 
                 failures++
-                _serverStatus.value = ServerStatus.NotFound(serverCandidates().firstOrNull().orEmpty())
+                _serverStatus.value = ServerStatus.NotFound(
+                    serverCandidates().firstOrNull().orEmpty(),
+                    signalingClient.rejectionMessage.orEmpty()
+                )
                 // Giãn dần nhịp tìm (5s, 10s, 20s, tối đa 30s) để đỡ tốn pin
                 val wait = (SEARCH_RETRY_BASE_MS shl (failures - 1).coerceAtMost(3)).coerceAtMost(SEARCH_RETRY_MAX_MS)
                 delay(wait)

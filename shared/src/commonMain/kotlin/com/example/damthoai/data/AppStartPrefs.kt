@@ -20,6 +20,7 @@ object AppStartPrefs {
     private const val KEY_LAST_SERVER_URL = "signaling_url" // Giữ tên khóa cũ để dùng lại địa chỉ đã lưu
     private const val KEY_EVENT_NAME = "event_name"
     private const val KEY_USER_ID = "device_user_id"
+    private const val KEY_DEVICE_KEY = "device_key"
     private const val KEY_DISPLAY_NAME = "display_name"
     private const val KEY_ROLE_TITLE = "role_title"
     private const val KEY_IS_ORGANIZER = "is_organizer"
@@ -90,6 +91,20 @@ object AppStartPrefs {
     fun setEventName(name: String) = prefs.putString(KEY_EVENT_NAME, name)
 
     /** Đọc hoặc tạo ID định danh duy nhất cho thiết bị. */
+    /**
+     * Mã bí mật riêng của máy (TV1 - chống giả danh): gửi kèm đăng ký để máy chủ biết ID
+     * User_XXXX đúng là của máy này. Không hiển thị cho ai, không đổi trừ khi xoá dữ liệu app.
+     */
+    @OptIn(ExperimentalUuidApi::class)
+    fun getDeviceKey(): String {
+        var key = prefs.getStringOrNull(KEY_DEVICE_KEY)
+        if (key.isNullOrBlank()) {
+            key = Uuid.random().toHexString()
+            prefs.putString(KEY_DEVICE_KEY, key)
+        }
+        return key
+    }
+
     @OptIn(ExperimentalUuidApi::class)
     fun getUserId(): String {
         var uid = prefs.getStringOrNull(KEY_USER_ID)

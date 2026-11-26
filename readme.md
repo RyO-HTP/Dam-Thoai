@@ -119,6 +119,18 @@ Khi hai máy không nói chuyện trực tiếp được (4G, mạng khác nhau)
 
 Thiếu tài khoản thì server chỉ gửi STUN: cùng mạng vẫn gọi được, khác mạng có thể không nối được.
 
+### Bảo mật máy chủ
+
+- **Chống giả danh (luôn bật):** mỗi máy tự sinh một mã bí mật riêng (`device_key`) và gửi kèm khi đăng ký. ID `User_XXXX` gắn với máy đầu tiên dùng nó, nên người khác thấy ID trong danh sách thành viên cũng không đăng ký đè để nghe lén hay chiếm lượt nói được. Máy chủ chỉ lưu mã băm.
+- **Mã truy cập (tuỳ chọn):** đặt `SIGNALING_TOKEN` thì app phải gửi đúng mã mới vào được và mới nhận tài khoản TURN.
+  App lấy mã **lúc build**, không ghi trong code:
+  - Android: thêm `damthoai.signalingToken=<mã>` vào `~/.gradle/gradle.properties` rồi build lại.
+  - iOS (CI): tạo secret `DAMTHOAI_SIGNALING_TOKEN` trong GitHub > Settings > Secrets and variables > Actions.
+- **Thứ tự bật mã:** (1) build và cài app mới có mã cho mọi máy → (2) đặt `SIGNALING_TOKEN` trên Render (cùng giá trị) → (3) khi không còn máy dùng app cũ, đặt thêm `REQUIRE_DEVICE_KEY=1`. Làm ngược thứ tự thì app cũ bị từ chối.
+- Bị từ chối, app hiện thông báo "Máy chủ từ chối kết nối" kèm lý do.
+- Lưu ý: mã truy cập nằm trong file APK nên người có APK vẫn trích ra được. Mã này chặn người lạ dò địa chỉ máy chủ, không thay được việc chỉ phát APK cho người trong nhóm.
+- Kiểm tra tự động: `python -m unittest discover -s tests -v`
+
 ## 3. Thử nhanh với 2 điện thoại
 
 1. Bật máy chủ (Cách A hoặc B).

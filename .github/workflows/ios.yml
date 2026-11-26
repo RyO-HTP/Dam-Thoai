@@ -16,6 +16,10 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 75
+    env:
+      # TV1: mã truy cập Signaling Server gắn vào app lúc build (GitHub > Settings > Secrets > Actions).
+      # Chưa tạo secret thì để trống: app không gửi mã, chỉ vào được máy chủ chưa bật mã.
+      DAMTHOAI_SIGNALING_TOKEN: ${{ secrets.DAMTHOAI_SIGNALING_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 

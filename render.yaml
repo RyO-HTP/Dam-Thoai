@@ -19,6 +19,10 @@ services:
       - key: DISABLE_MDNS
         value: "1"
       # Tài khoản TURN Metered: điền trong Render > Environment (sync: false = không lưu trong repo)
+      # Mã truy cập (TV1): CHỈ điền sau khi mọi máy đã cài app build kèm mã này,
+      # nếu không app cũ sẽ bị từ chối. Xem readme.md > "Bảo mật máy chủ".
+      - key: SIGNALING_TOKEN
+        sync: false
       - key: TURN_USERNAME
         sync: false
       - key: TURN_CREDENTIAL

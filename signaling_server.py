@@ -13,6 +13,8 @@ Chạy trên máy tính:  python signaling_server.py   (cổng 8765, tự phát 
 Chạy trên đám mây:   Render đặt biến PORT và RENDER (xem render.yaml)
 """
 import asyncio
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -53,6 +55,52 @@ client_profiles = {}    # user_id -> {"event_pin", "display_name", "role_title",
 events = {}             # event_pin -> {"event_name", "organizer_id", "admin_code", "catalog"}
 pending_seats = {}      # (event_pin, user_id) -> vai trò chủ sự kiện vừa đặt, chờ máy đó xác nhận
 banned = {}             # event_pin -> {user_id} bị chủ sự kiện xoá (không vào lại được)
+device_claims = {}      # user_id -> sha256(device_key) của máy đầu tiên dùng ID đó
+
+# ----------------------------------------------------------------------------
+# BẢO MẬT (TV1)
+# ----------------------------------------------------------------------------
+# 1) Mã truy cập: đặt SIGNALING_TOKEN (Render > Environment). App phải gửi đúng mã trong gói
+#    register mới được vào và nhận cấu hình TURN. Để trống = ai cũng vào được (thử trong mạng nhà).
+# 2) Chống giả danh: mỗi máy tự sinh device_key ngẫu nhiên, gửi kèm register. ID (User_XXXX)
+#    gắn với máy đầu tiên dùng nó; máy khác biết ID (thấy trong danh sách thành viên) cũng
+#    không đăng ký đè được. Chỉ lưu mã băm, không lưu device_key gốc.
+#    App cũ chưa gửi device_key vẫn vào được nếu ID chưa có máy nào giữ; đặt REQUIRE_DEVICE_KEY=1
+#    khi mọi máy đã cập nhật app để chặn hẳn.
+CLOSE_UNAUTHORIZED = 4001   # sai/thiếu mã truy cập
+CLOSE_BAD_REQUEST = 4002    # ID không hợp lệ (4000 đã dùng cho "đăng nhập từ kết nối khác")
+CLOSE_USER_ID_TAKEN = 4009  # ID thuộc máy khác
+MAX_USER_ID_LEN = 64
+DEVICE_KEY_MIN_LEN, DEVICE_KEY_MAX_LEN = 16, 128
+
+
+def _env_flag(name):
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
+def check_token(token):
+    expected = os.environ.get("SIGNALING_TOKEN", "").strip()
+    if not expected:
+        return True
+    return isinstance(token, str) and hmac.compare_digest(token.encode(), expected.encode())
+
+
+def claim_user_id(user_id, device_key):
+    """True nếu máy có device_key này được dùng user_id."""
+    if not isinstance(device_key, str) or not DEVICE_KEY_MIN_LEN <= len(device_key) <= DEVICE_KEY_MAX_LEN:
+        return user_id not in device_claims and not _env_flag("REQUIRE_DEVICE_KEY")
+    digest = hashlib.sha256(device_key.encode()).hexdigest()
+    owner = device_claims.get(user_id)
+    if owner is None:
+        device_claims[user_id] = digest
+        save_state()
+        return True
+    return hmac.compare_digest(owner, digest)
+
+
+async def reject(websocket, code, reason):
+    print(f"Từ chối kết nối từ {client_ip(websocket)}: {reason}")
+    await websocket.close(code=code, reason=reason)
 
 # ----------------------------------------------------------------------------
 # GIÀNH LƯỢT NÓI (FLOOR CONTROL) — giống backend Go Tuần 4
@@ -82,6 +130,7 @@ def save_state():
             "events": events,
             "banned": {pin: sorted(ids) for pin, ids in banned.items()},
             "pending_seats": [[pin, uid, seat] for (pin, uid), seat in pending_seats.items()],
+            "device_claims": device_claims,
         }
         tmp = STATE_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -105,6 +154,7 @@ def load_state():
         banned[pin] = set(ids)
     for pin, uid, seat in state.get("pending_seats") or []:
         pending_seats[(pin, uid)] = seat
+    device_claims.update(state.get("device_claims") or {})
     print(f"Đã nạp {len(events)} sự kiện từ {STATE_FILE}.")
 
 
@@ -317,6 +367,16 @@ async def handle_register(websocket, user_id, data):
     Trả về user_id mới của socket này (None nếu gói tin không hợp lệ)."""
     new_user_id = data.get("user_id")
     if not new_user_id:
+        return user_id
+    # Bảo mật: kiểm tra mã truy cập và quyền dùng ID trước khi làm bất cứ việc gì
+    if not check_token(data.get("token")):
+        await reject(websocket, CLOSE_UNAUTHORIZED, "unauthorized")
+        return user_id
+    if not isinstance(new_user_id, str) or len(new_user_id) > MAX_USER_ID_LEN:
+        await reject(websocket, CLOSE_BAD_REQUEST, "bad user_id")
+        return user_id
+    if not claim_user_id(new_user_id, data.get("device_key")):
+        await reject(websocket, CLOSE_USER_ID_TAKEN, "user_id taken")
         return user_id
 
     # Sự kiện cũ (của socket này, hoặc phiên trước cùng ID) để báo cho nhóm cũ khi đổi sự kiện

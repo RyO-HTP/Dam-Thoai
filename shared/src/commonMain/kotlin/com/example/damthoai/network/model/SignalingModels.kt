@@ -149,7 +149,13 @@ data class RegisterMessage(
     val restore: Boolean = false,
     /** true khi vừa nhập PIN / quét QR: server kiểm tra mã có phải sự kiện thật không. */
     @SerialName("verify_event")
-    val verifyEvent: Boolean = false
+    val verifyEvent: Boolean = false,
+    /** Mã ngẫu nhiên riêng của máy (TV1): giữ user_id, máy khác biết ID cũng không đăng ký đè được. */
+    @SerialName("device_key")
+    val deviceKey: String? = null,
+    /** Mã truy cập máy chủ (SIGNALING_TOKEN), gắn lúc build; null nếu bản build không có. */
+    @SerialName("token")
+    val token: String? = null
 )
 
 /**

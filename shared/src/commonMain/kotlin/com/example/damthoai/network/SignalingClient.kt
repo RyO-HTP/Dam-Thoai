@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
 
@@ -107,7 +108,25 @@ class SignalingClient(
         private const val TAG = "SignalingClient"
         private const val PING_INTERVAL_MS = 15_000L // Heartbeat chống rớt mạng
         private const val RECONNECT_DELAY_MS = 3000L
+
+        /** Mã đóng kết nối khi máy chủ từ chối (khớp signaling_server.py) */
+        const val CLOSE_UNAUTHORIZED = 4001
+        const val CLOSE_BAD_REQUEST = 4002
+        const val CLOSE_USER_ID_TAKEN = 4009
+        private val REJECT_CODES = setOf(CLOSE_UNAUTHORIZED, CLOSE_BAD_REQUEST, CLOSE_USER_ID_TAKEN)
+
+        fun describeRejection(code: Int): String = when (code) {
+            CLOSE_UNAUTHORIZED -> "Máy chủ yêu cầu mã truy cập. Hãy cài bản app mới nhất."
+            CLOSE_USER_ID_TAKEN -> "Mã định danh của máy này đang thuộc máy khác. Xoá dữ liệu app rồi vào lại."
+            CLOSE_BAD_REQUEST -> "Thông tin đăng ký không hợp lệ."
+            else -> "Máy chủ từ chối kết nối (mã $code)."
+        }
     }
+
+    /** Lý do máy chủ từ chối lần kết nối gần nhất (null nếu không bị từ chối) */
+    @Volatile
+    var rejectionMessage: String? = null
+        private set
 
     private val httpClient: HttpClient by lazy { createHttpClient(webSocketPingMs = PING_INTERVAL_MS) }
 
@@ -159,6 +178,7 @@ class SignalingClient(
         currentServerUrl = serverUrl
         currentRegistration = registration
         shouldReconnect = true
+        rejectionMessage = null
         reconnectJob?.cancel()
 
         disconnectInternal()
@@ -167,6 +187,7 @@ class SignalingClient(
         val generation = ++connectionGeneration
         socketJob = clientScope.launch {
             fun isStale() = generation != connectionGeneration
+            var rejectedCode: Int? = null
             try {
                 httpClient.webSocket(urlString = serverUrl) {
                     if (isStale()) return@webSocket
@@ -174,12 +195,12 @@ class SignalingClient(
                     Log.d(TAG, "WebSocket đã kết nối thành công tới $currentServerUrl")
                     _connectionState.value = SignalingConnectionState.Connected
 
-                    // B. ĐĂNG KÝ (HANDSHAKE) THEO YÊU CẦU TUẦN 1
+                    // B. ĐĂNG KÝ (HANDSHAKE) THEO YÊU CẦU TUẦN 1.
+                    // Chỉ coi là "đã đăng ký" khi máy chủ gửi webrtc_config (máy chủ có thể từ chối).
                     currentRegistration?.let { registration ->
                         val registerJson = json.encodeToString(RegisterMessage.serializer(), registration)
-                        Log.d(TAG, "Gửi gói tin đăng ký Handshake: $registerJson")
+                        Log.d(TAG, "Gửi gói tin đăng ký Handshake cho ${registration.userId}")
                         send(Frame.Text(registerJson))
-                        _connectionState.value = SignalingConnectionState.Registered(registration.userId)
                     }
 
                     for (frame in incoming) {
@@ -190,10 +211,22 @@ class SignalingClient(
                             handleIncomingMessage(text)
                         }
                     }
+                    val code = withTimeoutOrNull(1000) { closeReason.await() }?.code?.toInt()
+                    if (code != null && code in REJECT_CODES) rejectedCode = code
                 }
                 // Socket cũ (đã bị thay bằng kết nối mới) đóng: không được đổi trạng thái hay kết nối lại,
                 // nếu không sẽ đóng nhầm kết nối đang hoạt động và tạo vòng lặp ngắt/nối mỗi 3 giây.
                 if (isStale()) return@launch
+                rejectedCode?.let { code ->
+                    // Bị từ chối (sai mã truy cập, ID của máy khác...): thử lại ngay cũng vô ích
+                    Log.w(TAG, "Máy chủ từ chối kết nối: mã $code")
+                    session = null
+                    shouldReconnect = false
+                    val message = describeRejection(code)
+                    rejectionMessage = message
+                    _connectionState.value = SignalingConnectionState.Error(message)
+                    return@launch
+                }
                 Log.d(TAG, "WebSocket đã đóng.")
                 session = null
                 _connectionState.value = SignalingConnectionState.Disconnected
@@ -224,6 +257,10 @@ class SignalingClient(
                     val rawConfigs = configMsg.config?.iceServers ?: emptyList()
                     val iceServers = rawConfigs.mapNotNull { it.toIceServerSpec() }
                     Log.d(TAG, "Nhận cấu hình WebRTC thành công: ${iceServers.size} ICE servers")
+                    // Máy chủ chỉ gửi cấu hình sau khi chấp nhận đăng ký
+                    currentRegistration?.let {
+                        _connectionState.value = SignalingConnectionState.Registered(it.userId)
+                    }
                     _events.emit(SignalingEvent.ConfigReceived(iceServers))
                 }
 
