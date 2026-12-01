@@ -146,4 +146,58 @@ class AndroidLocalServerHostTest {
         assertTrue(host.start(HostHarness.EVENT, port), "vẫn mở lại được")
         host.stop()
     }
+    @Test
+    fun loiKhiXuLyMotGoiKhongLamSapMayChu() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+        val host = AndroidLocalServerHost(
+            advertise = { _, _ -> }, unadvertise = {},
+            beforeMessage = { if (it == "boom") throw IllegalStateException("lỗi giả") }
+        )
+        val port = freePort()
+        try {
+            assertTrue(host.start(HostHarness.EVENT, port))
+            val c = connect(port)
+            c.send("boom")
+            register(c, "u1")
+            assertTrue(c.waitFor("user_list"), "máy chủ vẫn phải xử lý gói sau gói lỗi")
+            Thread.sleep(200)
+            assertTrue(uncaught.isEmpty(), "không được để lỗi lọt ra luồng: $uncaught")
+            c.closeBlocking()
+        } finally {
+            host.stop()
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+    }
+
+    @Test
+    fun maSuKienDangPhucVu() = runBlocking {
+        val host = newHost()
+        assertEquals(null, host.hostedPin)
+        assertTrue(host.start(HostHarness.EVENT, freePort()))
+        assertEquals(HostHarness.EVENT.pin, host.hostedPin)
+        host.stop()
+        assertEquals(null, host.hostedPin)
+    }
+
+    @Test
+    fun demNguoiBoQuaMaySaiMa() = runBlocking {
+        val host = newHost()
+        val port = freePort()
+        assertTrue(host.start(HostHarness.EVENT, port))
+        try {
+            val a = connect(port)
+            val x = connect(port)
+            register(a, "a")
+            x.send("""{"type":"register","user_id":"x","event_pin":"999999"}""")
+            assertTrue(a.waitFor("user_list"))
+            assertTrue(x.waitFor("user_list"))
+            Thread.sleep(200)
+            assertEquals(1, host.clients.value)
+            a.closeBlocking(); x.closeBlocking()
+        } finally {
+            host.stop()
+        }
+    }
 }

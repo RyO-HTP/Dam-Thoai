@@ -18,4 +18,7 @@ interface LocalServerHost {
 
     /** Tên dịch vụ mDNS máy này đang quảng bá (để không nhận nhầm chính mình); null nếu không biết. */
     val advertisedName: String? get() = null
+
+    /** Mã sự kiện máy chủ đang phục vụ (null khi đã tắt, hoặc nền tảng không cho biết). */
+    val hostedPin: String? get() = null
 }

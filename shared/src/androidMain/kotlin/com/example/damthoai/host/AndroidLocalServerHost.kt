@@ -2,6 +2,7 @@ package com.example.damthoai.host
 
 import com.example.damthoai.platform.LocalServerHost
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,13 +31,18 @@ class AndroidLocalServerHost(
     private val advertise: (port: Int, pin: String) -> Unit,
     private val unadvertise: () -> Unit,
     private val advertisedNameProvider: () -> String? = { null },
+    /** Chỉ để kiểm thử: chạy trước khi lõi xử lý mỗi gói (VD giả lập lỗi). */
+    internal val beforeMessage: (String) -> Unit = {},
 ) : LocalServerHost {
 
     override val advertisedName: String? get() = advertisedNameProvider()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val loop = Dispatchers.Default.limitedParallelism(1)
-    private val scope = CoroutineScope(SupervisorJob() + loop)
+    // Lưới an toàn cuối: một lỗi lọt ra khỏi coroutine chỉ ghi log, không được làm sập app của chủ sự kiện.
+    // Không dùng android.util.Log để chạy được trong kiểm thử JVM.
+    private val crashGuard = CoroutineExceptionHandler { _, e -> logError("Lỗi trong máy chủ", e) }
+    private val scope = CoroutineScope(SupervisorJob() + loop + crashGuard)
     private val lifecycle = Mutex()
 
     private val _running = MutableStateFlow(false)
@@ -45,6 +51,10 @@ class AndroidLocalServerHost(
     override val clients: StateFlow<Int> = _clients.asStateFlow()
 
     private var session: Session? = null
+
+    @Volatile
+    private var _hostedPin: String? = null
+    override val hostedPin: String? get() = _hostedPin
 
     /** Một lần chạy máy chủ: lõi + bảng ánh xạ kết nối. Chỉ đụng tới trên [loop]. */
     private inner class Session(event: HostedEvent) {
@@ -68,31 +78,43 @@ class AndroidLocalServerHost(
             }
         }
 
+        /** Một gói hỏng (lỗi trong lõi) chỉ bị bỏ qua: máy chủ vẫn phục vụ các máy khác. */
+        private inline fun guarded(what: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Exception) {
+                logError("Lỗi khi xử lý $what", e)
+            } finally {
+                _clients.value = core.eventMemberCount
+            }
+        }
+
         fun opened(ws: WebSocket) {
             if (!active) return
             val id = nextId++
             sockets[id] = ws
             ids[ws] = id
-            core.onOpen(id)
+            guarded("kết nối mới") { core.onOpen(id) }
         }
 
         fun message(ws: WebSocket, text: String) {
             if (!active) return
             val id = ids[ws] ?: return
-            dispatch(core.onMessage(id, text))
-            _clients.value = core.onlineCount
+            guarded("gói tin") {
+                beforeMessage(text)
+                dispatch(core.onMessage(id, text))
+            }
         }
 
         fun closed(ws: WebSocket) {
             if (!active) return
             val id = ids.remove(ws) ?: return
             sockets.remove(id)
-            dispatch(core.onClose(id))
-            _clients.value = core.onlineCount
+            guarded("ngắt kết nối") { dispatch(core.onClose(id)) }
         }
 
         fun tick() {
-            if (active) dispatch(core.onTick())
+            if (active) guarded("bộ đếm giờ") { dispatch(core.onTick()) }
         }
     }
 
@@ -139,6 +161,7 @@ class AndroidLocalServerHost(
             }
         }
         session = s
+        _hostedPin = event.pin
         _running.value = true
         try {
             advertise(port, event.pin)
@@ -165,7 +188,12 @@ class AndroidLocalServerHost(
             s.sockets.clear()
             s.ids.clear()
         }
+        _hostedPin = null
         _running.value = false
         _clients.value = 0
+    }
+
+    private fun logError(message: String, e: Throwable) {
+        println("[AndroidLocalServerHost] $message: $e")
     }
 }
