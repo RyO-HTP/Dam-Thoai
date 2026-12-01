@@ -1,0 +1,18 @@
+package com.example.damthoai.platform
+
+import com.example.damthoai.host.HostedEvent
+import com.example.damthoai.network.ServerLocator
+import kotlinx.coroutines.flow.StateFlow
+
+/** Điện thoại đóng vai máy chủ Signaling cho một sự kiện (chỉ Android hiện thực). */
+interface LocalServerHost {
+    /** Bật máy chủ cho [event] ở [port]; false nếu không mở được cổng. Đang chạy thì tắt bản cũ trước. */
+    suspend fun start(event: HostedEvent, port: Int = ServerLocator.DEFAULT_PORT): Boolean
+
+    suspend fun stop()
+
+    val running: StateFlow<Boolean>
+
+    /** Số máy đang kết nối (để hiện "N người"). */
+    val clients: StateFlow<Int>
+}

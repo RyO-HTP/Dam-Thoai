@@ -11,6 +11,7 @@ jb-navigation = "2.9.1"
 atomicfu = "0.29.0"
 # Sinh ảnh QR thuần Kotlin cho iOS (Android vẫn dùng ZXing). 1.0.1 là bản cuối tương thích Kotlin 2.2 / Compose 1.9.
 qrose = "1.0.1"
+java-websocket = "1.6.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -29,6 +30,7 @@ jb-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 qrose = { module = "io.github.alexzhirkevich:qrose", version.ref = "qrose" }
 atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }
+java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "java-websocket" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

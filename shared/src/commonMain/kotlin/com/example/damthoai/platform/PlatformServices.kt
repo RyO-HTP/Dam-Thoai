@@ -67,6 +67,8 @@ class PlatformServices(
      * địa chỉ sai và không thấy ai trong sự kiện.
      */
     val allowCustomServer: Boolean = false,
+    /** Cho điện thoại làm máy chủ Signaling (Android); null = nền tảng không hỗ trợ (iOS). */
+    val localServerHost: LocalServerHost? = null,
 ) {
     companion object {
         private var current: PlatformServices? = null
