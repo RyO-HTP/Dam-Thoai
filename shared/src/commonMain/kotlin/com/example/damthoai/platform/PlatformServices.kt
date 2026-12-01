@@ -61,6 +61,12 @@ class PlatformServices(
     /** Hệ điều hành cho phép dùng phím âm lượng làm PTT không (iOS: không). */
     val supportsVolumeKeyPtt: Boolean,
     val pttTones: PttTones = PttTones.None,
+    /**
+     * Cho nhập "Máy chủ riêng" (Cài đặt → Kết nối): chỉ bản debug, để nhà phát triển thử máy chủ trên
+     * máy tính. Bản phát hành ẩn mục này và bỏ qua địa chỉ đã lưu: lỡ nhập sai thì máy sẽ chỉ nối vào
+     * địa chỉ sai và không thấy ai trong sự kiện.
+     */
+    val allowCustomServer: Boolean = false,
 ) {
     companion object {
         private var current: PlatformServices? = null

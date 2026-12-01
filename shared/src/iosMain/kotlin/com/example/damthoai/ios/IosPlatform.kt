@@ -40,6 +40,7 @@ object IosPlatform {
                 callAudio = audio,
                 cloudSignalingUrl = CLOUD_SIGNALING_URL,
                 supportsVolumeKeyPtt = false,
+                allowCustomServer = isDebugBuild(),
                 pttTones = IosPttTones,
             )
         )
@@ -66,3 +67,7 @@ object IosPlatform {
         }
     }
 }
+
+/** Bản debug (build từ Xcode để thử): cho nhập "Máy chủ riêng". Bản phát hành thì ẩn. */
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+private fun isDebugBuild(): Boolean = kotlin.native.Platform.isDebugBinary

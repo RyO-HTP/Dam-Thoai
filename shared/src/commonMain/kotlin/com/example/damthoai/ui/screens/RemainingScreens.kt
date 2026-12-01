@@ -157,8 +157,8 @@ fun MultiLevelConnectionScreen(
 ) {
     val internetEnabled by ConnectionManager.internetEnabled.collectAsStateWithLifecycle()
     val localNetworkEnabled by ConnectionManager.localNetworkEnabled.collectAsStateWithLifecycle()
-    val serverStatus by com.example.damthoai.service.DamThoaiCallManager.getInstance()
-        .serverStatus.collectAsStateWithLifecycle()
+    val callManager = com.example.damthoai.service.DamThoaiCallManager.getInstance()
+    val serverStatus by callManager.serverStatus.collectAsStateWithLifecycle()
 
     MultiLevelConnectionContent(
         onBack = onBack,
@@ -166,6 +166,8 @@ fun MultiLevelConnectionScreen(
         internetEnabled = internetEnabled,
         localNetworkEnabled = localNetworkEnabled,
         serverStatus = serverStatus,
+        allowCustomServer = callManager.allowCustomServer,
+        initialCustomUrl = callManager.manualServerUrl(),
         onInternetChange = ConnectionManager::setInternetEnabled,
         onLocalNetworkChange = ConnectionManager::setLocalNetworkEnabled,
     )
@@ -180,9 +182,11 @@ private fun MultiLevelConnectionContent(
     serverStatus: com.example.damthoai.service.ServerStatus,
     onInternetChange: (Boolean) -> Unit,
     onLocalNetworkChange: (Boolean) -> Unit,
+    allowCustomServer: Boolean = false,
+    initialCustomUrl: String = "",
 ) {
-    var signalingUrl by remember { mutableStateOf(AppStartPrefs.getManualServerUrl()) }
-    var savedUrl by remember { mutableStateOf(AppStartPrefs.getManualServerUrl()) }
+    var signalingUrl by remember { mutableStateOf(initialCustomUrl) }
+    var savedUrl by remember { mutableStateOf(initialCustomUrl) }
     val pal = com.example.damthoai.ui.theme.Pal
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
@@ -195,7 +199,7 @@ private fun MultiLevelConnectionContent(
         }
         focusManager.clearFocus()
         com.example.damthoai.service.DamThoaiCallManager.getInstance().setServerUrl(normalized)
-        savedUrl = AppStartPrefs.getManualServerUrl()
+        savedUrl = com.example.damthoai.service.DamThoaiCallManager.getInstance().manualServerUrl()
         signalingUrl = savedUrl
         AppToast.show(if (savedUrl.isEmpty()) "Đã chuyển về máy chủ tự động" else "Đã lưu, đang kết nối $savedUrl")
     }
@@ -240,7 +244,9 @@ private fun MultiLevelConnectionContent(
                 else "Tự động thử máy chủ đám mây trước, không được thì tìm máy chủ trong cùng mạng Wi-Fi."
             )
 
-            com.example.damthoai.ui.components.IosSectionHeader("Máy chủ riêng")
+            // Chỉ bản debug: thử máy chủ chạy trên máy tính trước khi đưa lên Render
+            if (allowCustomServer) {
+            com.example.damthoai.ui.components.IosSectionHeader("Máy chủ riêng (bản thử)")
             com.example.damthoai.ui.components.IosGroup {
                 com.example.damthoai.ui.components.IosTextFieldRow(
                     value = signalingUrl,
@@ -272,6 +278,7 @@ private fun MultiLevelConnectionContent(
             com.example.damthoai.ui.components.IosSectionFooter(
                 "Chỉ nhập khi dùng máy chủ riêng, ví dụ ws://192.168.1.8:8765. Khi có địa chỉ ở đây, app CHỈ dùng máy chủ này."
             )
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

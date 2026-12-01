@@ -467,7 +467,14 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      * Người dùng lưu địa chỉ máy chủ trong cài đặt ("" = quay về tự động).
      * Nếu đang trong sự kiện thì chuyển sang địa chỉ mới ngay, không chờ vòng thử lại với địa chỉ cũ.
      */
+    /** Có hiện mục "Máy chủ riêng" không (chỉ bản debug). */
+    val allowCustomServer: Boolean get() = platform.allowCustomServer
+
+    /** Địa chỉ tự nhập đang có hiệu lực ("" ở bản phát hành, kể cả khi trước đó đã lưu). */
+    fun manualServerUrl(): String = if (platform.allowCustomServer) AppStartPrefs.getManualServerUrl() else ""
+
     fun setServerUrl(url: String) {
+        if (!platform.allowCustomServer) return
         AppStartPrefs.setManualServerUrl(url)
         retryServerConnection()
     }
@@ -571,7 +578,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      *    Tắt "Internet" thì bỏ máy chủ ngoài LAN; tắt "Mạng nội bộ" thì bỏ máy chủ LAN và không quét LAN.
      */
     private fun serverPlan(): ServerPlan {
-        val manual = AppStartPrefs.getManualServerUrl()
+        val manual = manualServerUrl()
         if (manual.isNotBlank()) return ServerPlan(listOf(manual), searchLan = false)
         val internet = AppStartPrefs.isInternetEnabled()
         val lan = AppStartPrefs.isLocalNetworkEnabled()
