@@ -375,6 +375,7 @@ fun IosTextFieldRow(
     showDivider: Boolean = true,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     autoFocus: Boolean = false,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     if (autoFocus) {
@@ -401,6 +402,7 @@ fun IosTextFieldRow(
                         textStyle = IosType.Body.copy(color = Pal.label),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.tint),
                         keyboardOptions = keyboardOptions,
+                        keyboardActions = keyboardActions,
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
                     )
                 }

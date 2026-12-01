@@ -171,6 +171,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     // Vừa nhập PIN / quét QR: chờ server xác nhận mã là sự kiện thật (nhập đại thì bị từ chối)
     private var verifyingJoin = false
 
+    // Đang tạo sự kiện mới: gửi "new_event" để server báo nếu PIN trùng sự kiện của người khác
+    private var creatingEvent = false
+
     /** Server báo mã PIN vừa nhập không thuộc sự kiện nào (UI chuyển sang màn "Không vào được kênh"). */
     private val _joinRejected = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 1)
     val joinRejected: SharedFlow<String> = _joinRejected.asSharedFlow()
@@ -196,7 +199,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     private val floor = FloorController(
         scope = scope,
         myUserId = { AppStartPrefs.getUserId() },
-        isOnline = { signalingClient.isConnected() },
+        // Chỉ tính là trực tuyến khi ĐÃ ĐĂNG KÝ xong: mới mở socket mà chưa đăng ký thì server
+        // bỏ qua floor_request, máy sẽ chờ lượt không bao giờ tới
+        isOnline = { isRegistered() },
         sendRequest = { signalingClient.requestFloor(it) },
         sendRelease = { signalingClient.releaseFloor(it) },
         setMicOpen = { rtc.setMicrophoneEnabled(it) },
@@ -282,10 +287,12 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         seat: Seat? = null,
         adminCode: String? = null,
         restore: Boolean = false,
-        seatSig: String? = null
+        seatSig: String? = null,
+        newEvent: Boolean = false
     ) {
         // Khôi phục quyền trên máy mới: báo server chuyển quyền chủ sự kiện sang máy này
         restoring = restore && asOrganizer
+        creatingEvent = newEvent && asOrganizer
         // Người thường vào bằng PIN/QR: server kiểm tra mã có tồn tại (chủ sự kiện thì tự tạo)
         verifyingJoin = !asOrganizer
         val previousPin = AppStartPrefs.getEventPin()
@@ -411,6 +418,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             verifyEvent = !organizer && verifyingJoin,
             deviceKey = AppStartPrefs.getDeviceKey(),
             seatSig = AppStartPrefs.getSeatSig().ifBlank { null },
+            newEvent = if (organizer && creatingEvent) true else null,
             token = SignalingSecrets.TOKEN.ifBlank { null },
             // Chỉ gửi danh mục khi chủ sự kiện đã tự sửa (chưa sửa thì giữ bản đang có trên server)
             catalog = if (organizer) {
@@ -427,6 +435,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         AppStartPrefs.setSeatSig("")
         applySeat(Seat(TeamRole.THANH_VIEN, TeamChannels.GENERAL_ID, TeamChannels.GENERAL_NAME))
     }
+
+    /** PIN 6 chữ số ngẫu nhiên cho sự kiện mới. */
+    fun newEventPin(): String = (100000..999999).random().toString()
 
     private fun newAdminCode(): String {
         val chars = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -488,13 +499,18 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                 skipWait = false
 
                 _serverStatus.value = ServerStatus.Searching
-                val url = serverLocator.locate(serverCandidates())
+                val plan = serverPlan()
+                val url = if (plan.candidates.isEmpty() && !plan.searchLan) null
+                else serverLocator.locate(plan.candidates, plan.searchLan)
                 if (url != null && connectTo(url)) continue
 
+                // Không tới được máy chủ được phép: rời máy chủ cũ (VD vừa nhập máy chủ riêng, hoặc tắt
+                // Internet) thay vì lặng lẽ ở lại đó khiến người dùng tưởng đã đổi máy chủ
+                if (signalingClient.isConnected()) signalingClient.disconnect()
                 failures++
                 _serverStatus.value = ServerStatus.NotFound(
-                    serverCandidates().firstOrNull().orEmpty(),
-                    signalingClient.rejectionMessage.orEmpty()
+                    plan.candidates.firstOrNull().orEmpty(),
+                    signalingClient.rejectionMessage.orEmpty().ifBlank { plan.blockedReason }
                 )
                 // Giãn dần nhịp tìm (5s, 10s, 20s, tối đa 30s) để đỡ tốn pin
                 val wait = (SEARCH_RETRY_BASE_MS shl (failures - 1).coerceAtMost(3)).coerceAtMost(SEARCH_RETRY_MAX_MS)
@@ -543,17 +559,29 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         signalingClient.connectionState.first { it is SignalingConnectionState.Registered }
     } != null
 
+    /** Máy chủ được phép thử (theo thứ tự) và có được tìm trong mạng LAN không. */
+    private class ServerPlan(val candidates: List<String>, val searchLan: Boolean, val blockedReason: String = "")
+
     /**
-     * Thứ tự ưu tiên máy chủ:
-     *  1. Địa chỉ người dùng tự nhập.
-     *  2. Máy chủ đám mây chung: mọi máy, dù Wi-Fi hay 4G, đều vào CÙNG một máy chủ nên luôn thấy nhau.
-     *  3. Địa chỉ tìm được lần trước. Không được thì [ServerLocator] tự tìm máy chủ trong mạng LAN.
+     * Chọn máy chủ:
+     *  - Có địa chỉ tự nhập (Cài đặt → Kết nối → Máy chủ riêng): CHỈ dùng máy chủ đó. Không tới được thì
+     *    báo không tìm thấy, không lặng lẽ chuyển sang máy chủ đám mây/LAN (người dùng sẽ tưởng đã đổi).
+     *  - Không có: máy chủ đám mây chung trước (mọi máy, Wi-Fi hay 4G, vào CÙNG một máy chủ nên luôn
+     *    thấy nhau), rồi địa chỉ tìm được lần trước, rồi tự tìm trong mạng LAN.
+     *    Tắt "Internet" thì bỏ máy chủ ngoài LAN; tắt "Mạng nội bộ" thì bỏ máy chủ LAN và không quét LAN.
      */
-    private fun serverCandidates(): List<String> = listOf(
-        AppStartPrefs.getManualServerUrl(),
-        platform.cloudSignalingUrl,
-        AppStartPrefs.getLastServerUrl()
-    ).filter { it.isNotBlank() }.distinct()
+    private fun serverPlan(): ServerPlan {
+        val manual = AppStartPrefs.getManualServerUrl()
+        if (manual.isNotBlank()) return ServerPlan(listOf(manual), searchLan = false)
+        val internet = AppStartPrefs.isInternetEnabled()
+        val lan = AppStartPrefs.isLocalNetworkEnabled()
+        val candidates = listOf(platform.cloudSignalingUrl, AppStartPrefs.getLastServerUrl())
+            .filter { it.isNotBlank() }
+            .filter { if (ServerLocator.isLanUrl(it)) lan else internet }
+            .distinct()
+        val blocked = if (!internet && !lan) "Đã tắt cả Internet và Mạng nội bộ trong Cài đặt → Kết nối." else ""
+        return ServerPlan(candidates, searchLan = lan, blockedReason = blocked)
+    }
 
     private fun stopConnectionSupervisor() {
         supervisorJob?.cancel()
@@ -615,6 +643,10 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
 
             is SignalingEvent.OrganizerDenied -> {
                 if (event.eventPin != AppStartPrefs.getEventPin() || !AppStartPrefs.isOrganizer()) return
+                if (event.reason == "pin_taken") {
+                    moveNewEventToFreshPin(event.eventPin)
+                    return
+                }
                 dropToMember()
                 signalingClient.updateRegistration(buildRegistration(AppStartPrefs.getUserId()))
                 _floorNotices.tryEmit(
@@ -636,7 +668,13 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             }
 
             is SignalingEvent.SetSeatDenied -> {
-                _floorNotices.tryEmit("Máy chủ từ chối: người này không còn trong sự kiện hoặc bạn không phải chủ sự kiện")
+                _floorNotices.tryEmit(
+                    when (event.reason) {
+                        "bad_channel" -> "Máy chủ từ chối: phòng ban này không có trong sự kiện. Thử lại sau khi danh sách phòng ban được cập nhật."
+                        "target_is_organizer" -> "Không đổi được vai trò của chủ sự kiện."
+                        else -> "Máy chủ từ chối: người này không còn trong sự kiện hoặc bạn không phải chủ sự kiện"
+                    }
+                )
             }
 
             is SignalingEvent.EventInfoReceived -> {
@@ -1287,7 +1325,23 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     /**
      * Rời sự kiện: đóng cuộc gọi, ngắt signaling (danh sách thành viên của mọi người cập nhật ngay).
      */
+    /**
+     * Mã sự kiện vừa tạo trùng với sự kiện của người khác trên máy chủ: chuyển sự kiện mới (tên, mã quản
+     * trị, danh mục phòng ban) sang một PIN khác rồi vào lại, và báo PIN mới cho chủ sự kiện.
+     */
+    private fun moveNewEventToFreshPin(takenPin: String) {
+        val adminCode = AppStartPrefs.getAdminCode(takenPin)
+        val catalog = AppStartPrefs.getCatalog(takenPin)
+        val name = AppStartPrefs.getEventName()
+        val pin = newEventPin()
+        Log.w(TAG, "Mã sự kiện $takenPin đã có người dùng, đổi sang $pin")
+        catalog?.let { AppStartPrefs.setCatalog(pin, it) }
+        joinEvent(pin = pin, eventNameHint = name, asOrganizer = true, adminCode = adminCode, newEvent = true)
+        _floorNotices.tryEmit("Mã $takenPin đã có sự kiện khác dùng. Mã sự kiện của bạn đổi thành $pin.")
+    }
+
     fun leaveEvent() {
+        creatingEvent = false
         endEmergency()
         endCall()
         PttController.setPttModeEnabled(true) // Trả lại chế độ PTT mặc định cho lần vào sau

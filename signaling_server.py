@@ -476,6 +476,18 @@ async def handle_register(websocket, user_id, data):
         await safe_send(websocket, json.dumps({"type": "event_not_found", "event_pin": event_pin}))
         event_pin = ""
 
+    # Vừa TẠO sự kiện mới (new_event) mà PIN đã thuộc sự kiện khác (khác mã quản trị): báo trùng
+    # để app đổi PIN khác, KHÔNG cho vào sự kiện của người khác như thành viên.
+    if event_pin and data.get("is_organizer") and data.get("new_event"):
+        existing = (events.get(event_pin) or {}).get("admin_code")
+        code = str(data.get("admin_code") or "").strip().upper()
+        if existing and existing != code:
+            print(f"[{new_user_id}] tạo sự kiện trùng mã {event_pin}: báo đổi mã khác.")
+            await safe_send(websocket, json.dumps({
+                "type": "organizer_denied", "event_pin": event_pin, "reason": "pin_taken",
+            }))
+            event_pin = ""
+
     # Chủ sự kiện phải chứng minh bằng mã quản trị; sai mã thì vào như người thường
     is_organizer = False
     if data.get("is_organizer") and event_pin:
@@ -860,11 +872,21 @@ async def handle_set_seat(websocket, user_id, data):
     if role == "ban":
         seat = {"team_role": "ban", "channel_id": COMMAND_CHANNEL, "channel_name": "Ban chỉ huy"}
     else:
-        seat = {
-            "team_role": role,
-            "channel_id": str(data.get("channel_id") or "ch_general").strip(),
-            "channel_name": str(data.get("channel_name") or "").strip(),
-        }
+        channel_id = str(data.get("channel_id") or GENERAL_CHANNEL).strip()[:64]
+        channel_name = str(data.get("channel_name") or "").strip()[:80]
+        # Chỉ được xếp vào Kênh chung hoặc phòng ban có trong danh mục của sự kiện (không được
+        # xếp người thường vào Ban chỉ huy / kênh khẩn cấp / kênh bịa ra)
+        catalog = (events.get(pin) or {}).get("catalog")
+        if channel_id == GENERAL_CHANNEL:
+            channel_name = channel_name or "Kênh chung"
+        elif channel_id == COMMAND_CHANNEL or channel_id.startswith(SOS_PREFIX):
+            return await deny("bad_channel")
+        elif catalog is not None:
+            entry = next((c for c in catalog if c.get("id") == channel_id), None)
+            if entry is None:
+                return await deny("bad_channel")
+            channel_name = entry.get("name") or channel_name
+        seat = {"team_role": role, "channel_id": channel_id, "channel_name": channel_name}
     pending_seats[(pin, target_id)] = seat
     save_state()
     target.update(seat)

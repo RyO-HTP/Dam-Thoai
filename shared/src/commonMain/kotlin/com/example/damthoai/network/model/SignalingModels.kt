@@ -187,7 +187,10 @@ data class RegisterMessage(
     val token: String? = null,
     /** Chữ ký vai trò (từ mã QR hoặc seat_assigned): máy chủ chỉ công nhận vai trò có chữ ký đúng. */
     @SerialName("seat_sig")
-    val seatSig: String? = null
+    val seatSig: String? = null,
+    /** Chủ sự kiện vừa TẠO sự kiện này: PIN đã thuộc sự kiện khác thì server báo "pin_taken". */
+    @SerialName("new_event")
+    val newEvent: Boolean? = null
 )
 
 /**

@@ -67,13 +67,37 @@ object AppStartPrefs {
 
     fun setLastServerUrl(url: String) = prefs.putString(KEY_LAST_SERVER_URL, normalizeSignalingUrl(url))
 
-    /** Tự thêm "ws://" nếu người dùng chỉ nhập IP:cổng (WebSocket chỉ chấp nhận URL có scheme). */
+    /**
+     * Chuẩn hoá địa chỉ máy chủ người dùng nhập:
+     *  - Chỉ nhập IP:cổng → thêm "ws://" (WebSocket chỉ chấp nhận URL có scheme).
+     *  - Dán nhầm http:// / https:// (VD copy từ trình duyệt) → đổi sang ws:// / wss://.
+     *  - Bỏ dấu "/" thừa ở cuối.
+     */
     fun normalizeSignalingUrl(url: String): String {
-        val trimmed = url.trim()
+        val trimmed = url.trim().trimEnd('/')
         if (trimmed.isEmpty()) return trimmed
-        val hasScheme = listOf("ws://", "wss://", "http://", "https://").any { trimmed.startsWith(it, ignoreCase = true) }
-        return if (hasScheme) trimmed else "ws://$trimmed"
+        val lower = trimmed.lowercase()
+        return when {
+            lower.startsWith("ws://") || lower.startsWith("wss://") -> trimmed
+            lower.startsWith("http://") -> "ws://" + trimmed.substring(7)
+            lower.startsWith("https://") -> "wss://" + trimmed.substring(8)
+            else -> "ws://$trimmed"
+        }
     }
+
+    // ---- Đường truyền được phép dùng (Cài đặt → Kết nối) ----
+    private const val KEY_USE_INTERNET = "use_internet_server"
+    private const val KEY_USE_LAN = "use_lan_server"
+
+    /** Được dùng máy chủ trên Internet (máy chủ đám mây). */
+    fun isInternetEnabled(): Boolean = prefs.getBoolean(KEY_USE_INTERNET, true)
+
+    fun setInternetEnabled(enabled: Boolean) = prefs.putBoolean(KEY_USE_INTERNET, enabled)
+
+    /** Được tìm/dùng máy chủ trong mạng nội bộ (Wi-Fi, hotspot). */
+    fun isLocalNetworkEnabled(): Boolean = prefs.getBoolean(KEY_USE_LAN, true)
+
+    fun setLocalNetworkEnabled(enabled: Boolean) = prefs.putBoolean(KEY_USE_LAN, enabled)
 
     /** Tên hiển thị mặc định khi chưa có tên sự kiện thật. */
     const val DEFAULT_EVENT_NAME = "Sự kiện Đàm Thoại"

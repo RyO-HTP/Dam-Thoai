@@ -85,7 +85,7 @@ sealed class SignalingEvent {
     /** Chủ sự kiện ([byName]) đã đổi vai trò/phòng ban của mình thành [seat]. */
     data class SeatAssigned(val seat: Seat, val byName: String, val reason: String = "", val sig: String = "") : SignalingEvent()
     /** Server từ chối lệnh đổi vai trò mình gửi. */
-    data class SetSeatDenied(val targetId: String?) : SignalingEvent()
+    data class SetSeatDenied(val targetId: String?, val reason: String = "") : SignalingEvent()
     /** Chủ sự kiện ([byName]) đã xoá mình khỏi sự kiện [eventPin]. */
     data class Kicked(val eventPin: String, val byName: String) : SignalingEvent()
     /** Server không công nhận mình là chủ sự kiện: [reason] "bad_code" / "revoked". */
@@ -375,7 +375,7 @@ class SignalingClient(
 
                 SignalingType.SET_SEAT_DENIED -> {
                     val msg = json.decodeFromString(SeatMessage.serializer(), jsonStr)
-                    _events.emit(SignalingEvent.SetSeatDenied(msg.targetId))
+                    _events.emit(SignalingEvent.SetSeatDenied(msg.targetId, msg.reason.orEmpty()))
                 }
 
                 SignalingType.EMERGENCY_ALERT,

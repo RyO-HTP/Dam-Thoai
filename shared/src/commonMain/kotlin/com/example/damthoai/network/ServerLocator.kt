@@ -90,6 +90,12 @@ class ServerLocator(
 
         fun hostOf(url: String?): String? = parse(url)?.host
 
+        /** Địa chỉ WebSocket dùng được: ws:// hoặc wss://, có tên máy, cổng (nếu ghi) hợp lệ. */
+        fun isValidServerUrl(url: String?): Boolean {
+            val parsed = parse(url) ?: return false
+            return parsed.scheme in setOf("ws", "wss") && (parsed.port == -1 || parsed.port in 1..65535)
+        }
+
         /**
          * Cổng thật của URL:
          *  - Có ghi cổng (ws://192.168.1.8:9000) → cổng đó.
@@ -151,9 +157,10 @@ class ServerLocator(
      * Thử LẦN LƯỢT (không song song) là có chủ ý: mọi máy phải ưu tiên cùng một máy chủ đám mây,
      * nếu máy nào tìm thấy server LAN trước sẽ vào nhầm server khác và không thấy nhau.
      *
+     * @param searchLan false = không tìm trong mạng LAN (người dùng nhập máy chủ riêng, hoặc tắt "Mạng nội bộ").
      * @return URL của máy chủ đang hoạt động, hoặc null nếu không thấy.
      */
-    suspend fun locate(candidates: List<String>): String? {
+    suspend fun locate(candidates: List<String>, searchLan: Boolean = true): String? {
         for (url in candidates) {
             if (isServerAlive(url, lanProbe)) {
                 Log.d(TAG, "Máy chủ đang hoạt động: $url")
@@ -161,6 +168,7 @@ class ServerLocator(
             }
             Log.d(TAG, "Máy chủ không phản hồi: $url")
         }
+        if (!searchLan) return null
         // Quét LAN dùng cổng của địa chỉ LAN đã biết (nếu có), mặc định 8765
         val port = candidates.firstOrNull { isLanUrl(it) }?.let { portOf(it) } ?: DEFAULT_PORT
         return locateOnLan(port)

@@ -231,7 +231,9 @@ fun CreateEventScreen(
                             eventNameHint = eventName.ifBlank { null },
                             asOrganizer = true,
                             // Server chỉ công nhận chủ sự kiện khi gửi đúng mã quản trị này
-                            adminCode = adminCode
+                            adminCode = adminCode,
+                            // PIN trùng sự kiện khác trên máy chủ thì app tự đổi PIN (không vào nhầm sự kiện người khác)
+                            newEvent = true
                         )
                         showSuccessSheet = false
                         onEventCreated()
