@@ -27,9 +27,12 @@ import java.net.InetSocketAddress
  * các callback của Java-WebSocket (luồng riêng của thư viện) chỉ chuyển việc sang đó.
  */
 class AndroidLocalServerHost(
-    private val advertise: (port: Int) -> Unit,
+    private val advertise: (port: Int, pin: String) -> Unit,
     private val unadvertise: () -> Unit,
+    private val advertisedNameProvider: () -> String? = { null },
 ) : LocalServerHost {
+
+    override val advertisedName: String? get() = advertisedNameProvider()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val loop = Dispatchers.Default.limitedParallelism(1)
@@ -138,7 +141,7 @@ class AndroidLocalServerHost(
         session = s
         _running.value = true
         try {
-            advertise(port)
+            advertise(port, event.pin)
         } catch (_: Exception) {
             // Phát sóng mDNS hỏng thì vẫn chạy: máy khác nối được bằng địa chỉ IP
         }

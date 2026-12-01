@@ -57,7 +57,7 @@ class AndroidLocalServerHostTest {
         c.send("""{"type":"register","user_id":"$userId","event_pin":"${HostHarness.EVENT.pin}"$extra}""")
     }
 
-    private fun newHost() = AndroidLocalServerHost(advertise = {}, unadvertise = {})
+    private fun newHost() = AndroidLocalServerHost(advertise = { _, _ -> }, unadvertise = {})
 
     @Test
     fun dangKyQuaSocketNhanDanhSach() = runBlocking {

@@ -1,5 +1,6 @@
 package com.example.damthoai.network
 
+import com.example.damthoai.platform.DiscoveredServer
 import com.example.damthoai.platform.LanProbe
 import com.example.damthoai.platform.ServerDiscovery
 import com.example.damthoai.util.Log
@@ -168,6 +169,8 @@ class ServerLocator(
         excludeHosts: Set<String> = emptySet()
     ): String? {
         for (url in candidates) {
+            // VD địa chỉ "lần trước" trùng IP của chính máy này (đang làm máy chủ): không phải máy chủ khác
+            if (hostOf(url) in excludeHosts) continue
             if (isServerAlive(url, lanProbe)) {
                 Log.d(TAG, "Máy chủ đang hoạt động: $url")
                 return url
@@ -209,6 +212,31 @@ class ServerLocator(
         else Log.w(TAG, "Không tìm thấy máy chủ cổng $port trong mạng LAN")
         return found
     }
+
+    /**
+     * Chỉ tìm bằng mDNS (không quét cổng, đủ nhẹ để chạy định kỳ): máy chủ đầu tiên được [accept] nhận
+     * và thật sự sống ([isServerAlive]). Trả về URL, hoặc null nếu hết thời gian.
+     */
+    suspend fun findOnMdns(accept: (DiscoveredServer) -> Boolean): String? =
+        withTimeoutOrNull(LAN_SEARCH_TIMEOUT_MS) {
+            coroutineScope {
+                val result = CompletableDeferred<String>()
+                val mdnsJob = launch {
+                    mdns.serverFound.collect { server ->
+                        if (accept(server)) launch {
+                            if (isServerAlive(server.wsUrl, lanProbe)) result.complete(server.wsUrl)
+                        }
+                    }
+                }
+                mdns.startDiscovery()
+                try {
+                    result.await()
+                } finally {
+                    mdnsJob.cancel()
+                    mdns.stopDiscovery()
+                }
+            }
+        }
 
     /**
      * Thử mở cổng trên mọi địa chỉ trong mạng LAN. [SCAN_PARALLELISM] "thợ" cùng lấy địa chỉ kế tiếp

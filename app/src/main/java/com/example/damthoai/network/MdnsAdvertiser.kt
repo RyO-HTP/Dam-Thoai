@@ -22,16 +22,28 @@ class MdnsAdvertiser(context: Context) {
 
     private var listener: NsdManager.RegistrationListener? = null
 
+    private val baseName = "BoDamPhone-${Build.MODEL}"
+
+    // Tên NSD thật sự đăng ký (có thể bị đổi thành "… (2)" khi trùng tên trong mạng)
+    @Volatile
+    private var registeredName: String? = null
+
+    /** Tên dịch vụ máy này đang quảng bá: tên đã đăng ký nếu biết, không thì tên gốc. */
+    val advertisedName: String get() = registeredName ?: baseName
+
+    /** Quảng bá máy chủ ở [port]; bản ghi TXT "pin" cho máy khác biết máy chủ này phục vụ sự kiện nào. */
     @Synchronized
-    fun register(port: Int) {
+    fun register(port: Int, pin: String) {
         unregister()
         val info = NsdServiceInfo().apply {
-            serviceName = "BoDamPhone-${Build.MODEL}"
+            serviceName = baseName
             serviceType = SERVICE_TYPE
             setPort(port)
+            setAttribute("pin", pin)
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(registeredService: NsdServiceInfo) {
+                registeredName = registeredService.serviceName
                 Log.d(TAG, "Đã phát sóng mDNS: ${registeredService.serviceName}")
             }
 
@@ -59,6 +71,7 @@ class MdnsAdvertiser(context: Context) {
     fun unregister() {
         val l = listener ?: return
         listener = null
+        registeredName = null
         try {
             nsdManager.unregisterService(l)
         } catch (e: Exception) {

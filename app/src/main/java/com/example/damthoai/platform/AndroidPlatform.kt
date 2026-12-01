@@ -60,8 +60,9 @@ object AndroidPlatform {
                 supportsVolumeKeyPtt = true,
                 allowCustomServer = BuildConfig.DEBUG,
                 localServerHost = AndroidLocalServerHost(
-                    advertise = { port -> advertiser.register(port) },
+                    advertise = { port, pin -> advertiser.register(port, pin) },
                     unadvertise = { advertiser.unregister() },
+                    advertisedNameProvider = { advertiser.advertisedName },
                 ),
                 pttTones = object : com.example.damthoai.platform.PttTones {
                     override fun playTalkPermit() = com.example.damthoai.hardware.RogerBeepPlayer.playTalkPermit()

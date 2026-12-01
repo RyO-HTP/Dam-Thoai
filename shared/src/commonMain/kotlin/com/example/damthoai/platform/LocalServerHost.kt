@@ -15,4 +15,7 @@ interface LocalServerHost {
 
     /** Số máy đang kết nối (để hiện "N người"). */
     val clients: StateFlow<Int>
+
+    /** Tên dịch vụ mDNS máy này đang quảng bá (để không nhận nhầm chính mình); null nếu không biết. */
+    val advertisedName: String? get() = null
 }

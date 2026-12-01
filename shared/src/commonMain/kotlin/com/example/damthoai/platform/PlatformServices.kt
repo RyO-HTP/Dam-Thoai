@@ -3,7 +3,8 @@ package com.example.damthoai.platform
 import kotlinx.coroutines.flow.Flow
 
 /** Máy chủ Signaling tìm thấy trong LAN qua mDNS/Bonjour. */
-data class DiscoveredServer(val name: String, val host: String, val port: Int) {
+/** [pin]: mã sự kiện trong bản ghi TXT (chỉ máy chủ trên điện thoại quảng bá; máy chủ Python thì null). */
+data class DiscoveredServer(val name: String, val host: String, val port: Int, val pin: String? = null) {
     val wsUrl: String get() = "ws://$host:$port"
 }
 
