@@ -103,7 +103,7 @@ internal class HostAdmin(private val core: SignalingHostCore) {
         if (profile.eventPin != pin || seatVerified(profile)) return emptyList()
         val seat = HostSeat("tv", TeamChannels.GENERAL_ID, TeamChannels.GENERAL_NAME)
         profile.applySeat(seat)
-        return core.floor.releaseAllOf(userId, core.channelsOf(userId)) +
+        return core.floor.releaseAllOf(userId, profile.eventPin, core.channelsOf(userId)) +
             core.sendTo(userId, HostPayloads.seatAssigned(seat, organizerName(), "unverified", sigFor(seat)))
     }
 
@@ -128,7 +128,7 @@ internal class HostAdmin(private val core: SignalingHostCore) {
         val (seat, reason) = catalogFix(profile) ?: return emptyList()
         pendingSeats[userId] = seat
         profile.applySeat(seat)
-        return core.floor.releaseAllOf(userId, core.channelsOf(userId)) +
+        return core.floor.releaseAllOf(userId, profile.eventPin, core.channelsOf(userId)) +
             core.sendTo(userId, HostPayloads.seatAssigned(seat, organizerName(), reason, sigFor(seat)))
     }
 
@@ -219,7 +219,7 @@ internal class HostAdmin(private val core: SignalingHostCore) {
         pendingSeats[targetId] = seat
         target.applySeat(seat)
         // Lượt nói trên kênh người đó không còn thuộc về thì nhả ra
-        return core.floor.releaseAllOf(targetId, core.channelsOf(targetId)) +
+        return core.floor.releaseAllOf(targetId, target.eventPin, core.channelsOf(targetId)) +
             core.sendTo(targetId, HostPayloads.seatAssigned(seat, sender.displayName, "", sigFor(seat))) +
             core.notifyUserList(sender.eventPin)
     }

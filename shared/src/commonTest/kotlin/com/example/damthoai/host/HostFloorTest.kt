@@ -1,5 +1,6 @@
 package com.example.damthoai.host
 
+import com.example.damthoai.data.qr.SeatSignature
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
@@ -138,5 +139,76 @@ class HostFloorTest {
         assertTrue(p["talking"]!!.jsonPrimitive.boolean)
         assertTrue(h.received(a, "ptt").isEmpty())
         assertTrue(h.received(x, "ptt").isEmpty())
+    }
+    @Test
+    fun nguoiVaoSauBietAiDangNoi() {
+        val h = HostHarness()
+        val a = h.register("User_A")
+        h.xin(a)
+        val b = h.register("User_B")
+
+        val s = h.last(b, "floor_state")
+        assertEquals("ch_general", s["channel_id"]!!.jsonPrimitive.content)
+        assertEquals("User_A", s["holder_id"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, s["preempted_id"])
+        assertEquals("", s["reason"]!!.jsonPrimitive.content)
+        // Chỉ gửi cho máy vừa vào, không phát lại cho người đang nói
+        assertEquals(1, h.states(a).size)
+    }
+
+    @Test
+    fun dangKyLaiVaoKenhKhacThiMatLuot() {
+        val h = HostHarness()
+        val a = h.register("User_A")
+        val b = h.register("User_B")
+        h.xin(a)
+        // Đăng ký lại trên cùng kết nối với vai trò Ban chỉ huy (chỉ còn kênh chỉ huy)
+        val sig = SeatSignature.sign(HostHarness.EVENT.adminCode, HostHarness.EVENT.pin, "ban", "ch_general")
+        h.send(
+            a, "type" to "register", "user_id" to "User_A", "event_pin" to HostHarness.EVENT.pin,
+            "team_role" to "ban", "seat_sig" to sig
+        )
+
+        val s = h.last(b, "floor_state")
+        assertEquals(JsonNull, s["holder_id"])
+        assertEquals("left", s["reason"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun dangKyLaiCungKenhThiGiuLuot() {
+        val h = HostHarness()
+        val a = h.register("User_A")
+        val b = h.register("User_B")
+        h.xin(a)
+        h.send(a, "type" to "register", "user_id" to "User_A", "event_pin" to HostHarness.EVENT.pin)
+
+        assertEquals("User_A", h.last(b, "floor_state")["holder_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun doiSuKienThiMatLuot() {
+        val h = HostHarness()
+        val a = h.register("User_A")
+        val b = h.register("User_B")
+        h.xin(a)
+        h.send(a, "type" to "register", "user_id" to "User_A", "event_pin" to "999999")
+
+        val s = h.last(b, "floor_state")
+        assertEquals(JsonNull, s["holder_id"])
+        assertEquals("left", s["reason"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun biXoaThiMatLuot() {
+        val h = HostHarness()
+        val boss = h.register("User_Boss", organizer = true)
+        val a = h.register("User_A")
+        val b = h.register("User_B")
+        h.xin(a)
+        h.send(boss, "type" to "kick", "target_id" to "User_A")
+
+        val s = h.last(b, "floor_state")
+        assertEquals(JsonNull, s["holder_id"])
+        assertEquals("left", s["reason"]!!.jsonPrimitive.content)
     }
 }

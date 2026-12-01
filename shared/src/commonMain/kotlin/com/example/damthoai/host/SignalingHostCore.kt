@@ -35,6 +35,9 @@ class SignalingHostCore(
 
     val onlineCount: Int get() = connOf.size
 
+    /** Số máy đang online trong sự kiện này (không tính máy gửi sai mã, đang "lơ lửng" ngoài sự kiện). */
+    val eventMemberCount: Int get() = connOf.keys.count { profiles[it]?.eventPin == event.pin }
+
     fun onOpen(conn: Int) {
         // Chưa làm gì tới khi máy gửi "register"
     }
@@ -226,6 +229,10 @@ class SignalingHostCore(
         if (previousPin != null && previousPin != eventPin) {
             out += notifyUserList(previousPin) // Nhóm cũ: bớt một người
         }
+        // Đổi sự kiện/vai trò: thu hồi lượt nói ở những kênh không còn thuộc về
+        out += floor.releaseAllOf(newUserId, eventPin, channelsOf(newUserId))
+        // Cho máy vừa vào biết kênh nào đang có người nói
+        out += floor.currentFor(eventPin, newUserId)
         return out
     }
 

@@ -114,15 +114,22 @@ internal class HostFloorControl(
         return out
     }
 
-    // release_floors_of: thu hồi mọi lượt của một người, trừ các kênh còn thuộc về
-    fun releaseAllOf(userId: String, keepChannels: Set<String> = emptySet()): List<HostOutbound> {
+    // release_floors_of: thu hồi mọi lượt của một người, trừ các kênh còn thuộc về trong sự kiện [keepPin]
+    fun releaseAllOf(userId: String, keepPin: String? = null, keepChannels: Set<String> = emptySet()): List<HostOutbound> {
         val out = mutableListOf<HostOutbound>()
         for ((key, current) in floors.entries.toList()) {
-            if (current.userId != userId || key.second in keepChannels) continue
+            if (current.userId != userId) continue
+            if (key.first == keepPin && key.second in keepChannels) continue
             out += releaseFloor(key, userId, "left")
         }
         return out
     }
+
+    // handle_register (cuối hàm): cho máy vừa vào biết kênh nào của sự kiện [pin] đang có người nói
+    fun currentFor(pin: String, userId: String): List<HostOutbound> =
+        floors.entries.filter { it.key.first == pin }.flatMap { (key, current) ->
+            core.sendTo(userId, statePayload(key.second, current.userId))
+        }
 
     // relay_ptt: gửi cho cả sự kiện (trừ người gửi); server tự gắn sender_id
     fun relayPtt(userId: String, data: JsonObject): List<HostOutbound> {

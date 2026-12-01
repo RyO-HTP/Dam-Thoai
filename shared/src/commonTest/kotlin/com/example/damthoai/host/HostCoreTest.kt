@@ -108,4 +108,15 @@ class HostCoreTest {
         assertEquals(1, h.core.onlineCount)
         assertEquals(listOf("User_A"), users(h, new))
     }
+    @Test
+    fun demNguoiChiTinhThanhVienSuKien() {
+        val h = HostHarness()
+        h.register("User_A")
+        h.register("User_B")
+        // Sai mã sự kiện: vẫn giữ socket nhưng không thuộc sự kiện nào
+        h.register("User_X", extra = mapOf("event_pin" to "999999"))
+
+        assertEquals(3, h.core.onlineCount)
+        assertEquals(2, h.core.eventMemberCount)
+    }
 }
