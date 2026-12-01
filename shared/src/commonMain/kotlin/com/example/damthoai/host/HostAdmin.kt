@@ -2,11 +2,14 @@ package com.example.damthoai.host
 
 import com.example.damthoai.data.TeamChannels
 import com.example.damthoai.data.qr.SeatSignature
+import com.example.damthoai.network.model.CatalogEntry
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Chỗ ngồi (vai trò + kênh nhóm) của một người, khớp dict "seat" trong signaling_server.py. */
 data class HostSeat(val teamRole: String, val channelId: String, val channelName: String)
@@ -106,7 +109,7 @@ internal class HostAdmin(private val core: SignalingHostCore) {
 
     // signaling_server.py: catalog_fix — kênh đã xoá thì về Kênh chung, đã đổi tên thì cập nhật tên
     private fun catalogFix(profile: HostProfile): Pair<HostSeat, String>? {
-        val catalog = core.event.catalog
+        val catalog = core.currentEvent.catalog
         val role = profile.teamRole.ifEmpty { "tv" }
         val group = profile.channelId.ifEmpty { TeamChannels.GENERAL_ID }
         if (catalog == null || role == "ban" || profile.isOrganizer ||
@@ -155,6 +158,33 @@ internal class HostAdmin(private val core: SignalingHostCore) {
         return out
     }
 
+    // signaling_server.py: parse_catalog — null nếu không phải danh sách
+    private fun parseCatalog(raw: JsonElement?): List<CatalogEntry>? {
+        val arr = raw as? JsonArray ?: return null
+        return arr.take(100).mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id").trim().take(64)
+            val name = o.str("name").trim().take(80)
+            if (id.isNotEmpty() && name.isNotEmpty() && id != TeamChannels.COMMAND_ID) CatalogEntry(id, name) else null
+        }
+    }
+
+    /**
+     * Chủ sự kiện (đã xác thực) là nguồn duy nhất đặt tên sự kiện và danh mục phòng ban
+     * (signaling_server.py: handle_register). Đổi danh mục thì chuyển ngay những người online ở kênh đã đổi.
+     */
+    fun applyOrganizerUpdate(data: JsonObject): List<HostOutbound> {
+        val name = data.str("event_name").trim()
+        if (name.isNotEmpty()) core.currentEvent = core.currentEvent.copy(eventName = name)
+        val catalog = parseCatalog(data["catalog"])
+        val out = mutableListOf<HostOutbound>()
+        if (catalog != null && catalog != core.currentEvent.catalog) {
+            core.currentEvent = core.currentEvent.copy(catalog = catalog)
+            for (m in core.membersOf(pin)) out += applyCatalogFix(m["user_id"]!!.jsonPrimitive.content)
+        }
+        return out
+    }
+
     // signaling_server.py: handle_set_seat
     fun setSeat(userId: String, data: JsonObject): List<HostOutbound> {
         val sender = core.profiles[userId]
@@ -174,7 +204,7 @@ internal class HostAdmin(private val core: SignalingHostCore) {
             val rawChannel = data.str("channel_id")
             val channelId = (if (rawChannel.isEmpty()) TeamChannels.GENERAL_ID else rawChannel).trim().take(64)
             var channelName = data.str("channel_name").trim().take(80)
-            val catalog = core.event.catalog
+            val catalog = core.currentEvent.catalog
             if (channelId == TeamChannels.GENERAL_ID) {
                 channelName = channelName.ifEmpty { TeamChannels.GENERAL_NAME }
             } else if (channelId == TeamChannels.COMMAND_ID || channelId.startsWith(TeamChannels.SOS_PREFIX)) {

@@ -23,6 +23,9 @@ class SignalingHostCore(
     internal val connOf = LinkedHashMap<String, Int>()
     internal val userOf = LinkedHashMap<Int, String>()
 
+    /** Sự kiện hiện tại: `event` là giá trị lúc khởi động, chủ sự kiện sửa tên/danh mục khi đang chạy. */
+    internal var currentEvent: HostedEvent = event
+
     internal val floor = HostFloorControl(this, clock)
     internal val admin = HostAdmin(this)
 
@@ -200,12 +203,19 @@ class SignalingHostCore(
 
         // Vai trò chờ xác nhận / chữ ký vai trò / danh mục phòng ban
         out += admin.afterRegister(newUserId)
+        if (isOrganizer) out += admin.applyOrganizerUpdate(data)
 
         if (isFirstRegister) {
             // Cấp cấu hình STUN/TURN để thiết bị mở được cuộc gọi WebRTC
             out += sendTo(newUserId, HostPayloads.webrtcConfig())
         }
-        if (eventPin.isNotEmpty()) out += sendTo(newUserId, HostPayloads.eventInfo(event))
+        if (eventPin.isNotEmpty()) {
+            out += sendTo(newUserId, HostPayloads.eventInfo(currentEvent))
+            // Chủ sự kiện vừa đặt/đổi tên: báo cho mọi người khác trong sự kiện
+            if (isOrganizer && data.str("event_name").trim().isNotEmpty()) {
+                out += broadcast(eventPin, HostPayloads.eventInfo(currentEvent), exclude = newUserId)
+            }
+        }
 
         out += notifyUserList(eventPin)
         if (previousPin != null && previousPin != eventPin) {

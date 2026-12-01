@@ -261,4 +261,48 @@ class HostAdminTest {
         h.send(boss, "type" to "kick", "target_id" to "User_Boss")
         assertEquals("not_in_event", str(h.last(boss, "set_seat_denied"), "reason"))
     }
+
+    private fun orgRegister(h: HostHarness, boss: Int, vararg extra: Pair<String, Any?>) =
+        h.send(boss, "type" to "register", "user_id" to "User_Boss", "event_pin" to pin,
+            "is_organizer" to true, "admin_code" to admin, *extra)
+
+    @Test
+    fun chuSuKienDoiDanhMucThiDoiVaiTroDuocVaoKenhMoi() {
+        val h = HostHarness(HostedEvent(pin, admin, "Đêm nhạc", listOf(CatalogEntry("ch_02", "Sân khấu"))))
+        val boss = h.register("User_Boss", organizer = true)
+        h.register("User_A")
+        orgRegister(h, boss, "catalog" to listOf(
+            mapOf("id" to "ch_02", "name" to "Sân khấu"), mapOf("id" to "ch_03", "name" to "Hậu đài")))
+        h.send(boss, "type" to "set_seat", "target_id" to "User_A", "team_role" to "nhom",
+            "channel_id" to "ch_03", "channel_name" to "x")
+        assertTrue(h.received(boss, "set_seat_denied").isEmpty())
+        val me = members(h, boss).first { str(it, "user_id") == "User_A" }
+        assertEquals("ch_03", str(me, "channel_id"))
+        assertEquals("Hậu đài", str(me, "channel_name"))
+    }
+
+    @Test
+    fun xoaKenhThiThanhVienVeKenhChung() {
+        val h = HostHarness(HostedEvent(pin, admin, "Đêm nhạc", listOf(CatalogEntry("ch_02", "Sân khấu"))))
+        val boss = h.register("User_Boss", organizer = true)
+        val sig = SeatSignature.sign(admin, pin, "nhom", "ch_02")
+        val a = h.register("User_A", extra = mapOf(
+            "team_role" to "nhom", "channel_id" to "ch_02", "channel_name" to "Sân khấu", "seat_sig" to sig))
+        assertTrue(h.received(a, "seat_assigned").isEmpty())
+        orgRegister(h, boss, "catalog" to listOf(mapOf("id" to "ch_05", "name" to "Khác")))
+        val seat = h.last(a, "seat_assigned")
+        assertEquals("channel_deleted", str(seat, "reason"))
+        assertEquals("ch_general", str(seat, "channel_id"))
+        assertEquals("nhom", str(seat, "team_role"))
+    }
+
+    @Test
+    fun doiTenSuKienThiMoiNguoiNhanEventInfo() {
+        val h = HostHarness()
+        val boss = h.register("User_Boss", organizer = true)
+        val a = h.register("User_A")
+        orgRegister(h, boss, "event_name" to "Đêm nhạc 2")
+        assertEquals("Đêm nhạc 2", str(h.last(a, "event_info"), "event_name"))
+        assertEquals("Đêm nhạc 2", str(h.last(boss, "event_info"), "event_name"))
+    }
 }
