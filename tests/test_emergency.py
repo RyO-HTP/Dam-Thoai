@@ -92,6 +92,66 @@ class EmergencyTest(ServerTestBase):
         self.assertEqual(cancelled["alert_id"], "alert_2")
         self.assertNotIn("alert_2", srv.emergencies)
 
+    # ------------------------------------------------------------ nói chuyện trên kênh khẩn cấp
+
+    async def start_alert(self, boss, alert_id, targets, receivers):
+        await boss.send(json.dumps({"type": "emergency", "alert_id": alert_id, "target_ids": targets}))
+        for ws in receivers:
+            await self.recv_type(ws, "emergency_alert")
+        await self.recv_type(boss, "emergency_sent")
+
+    async def request_floor(self, ws, channel):
+        await ws.send(json.dumps({"type": "floor_request", "channel_id": channel}))
+        while True:
+            msg = await self.recv_type_any(ws, ("floor_granted", "floor_denied"))
+            if msg.get("channel_id") == channel:
+                return msg
+
+    async def recv_type_any(self, ws, types, timeout=2.0):
+        deadline = asyncio.get_running_loop().time() + timeout
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                raise AssertionError(f"Không nhận được gói {types}")
+            msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=remaining))
+            if msg.get("type") in types:
+                return msg
+
+    async def test_sos_channel_lets_caller_and_target_talk_across_roles(self):
+        boss = await self.join("User_Boss", organizer=True)  # trưởng ban: thường không nói được với thành viên
+        a = await self.join("User_A")
+        b = await self.join("User_B")
+        await self.start_alert(boss, "alert_3", ["User_A"], [a])
+        channel = srv.sos_channel("alert_3")
+
+        self.assertEqual((await self.request_floor(a, channel))["type"], "floor_granted")
+        await a.send(json.dumps({"type": "floor_release", "channel_id": channel}))
+        self.assertEqual((await self.request_floor(boss, channel))["type"], "floor_granted")
+        # Người không được gọi thì không vào được kênh khẩn cấp
+        denied = await self.request_floor(b, channel)
+        self.assertEqual(denied["type"], "floor_denied")
+        self.assertEqual(denied["reason"], "not_member")
+
+    async def test_cancel_closes_sos_channel_and_frees_floor(self):
+        boss = await self.join("User_Boss", organizer=True)
+        a = await self.join("User_A")
+        await self.start_alert(boss, "alert_4", ["User_A"], [a])
+        channel = srv.sos_channel("alert_4")
+        self.assertEqual((await self.request_floor(boss, channel))["type"], "floor_granted")
+
+        await boss.send(json.dumps({"type": "emergency_cancel", "alert_id": "alert_4"}))
+        await self.recv_type(a, "emergency_cancelled")
+        self.assertNotIn((PIN, channel), srv.floors)
+        self.assertEqual((await self.request_floor(a, channel))["type"], "floor_denied")
+
+    async def test_caller_disconnect_ends_emergency_for_targets(self):
+        boss = await self.join("User_Boss", organizer=True)
+        a = await self.join("User_A")
+        await self.start_alert(boss, "alert_5", ["User_A"], [a])
+        await boss.close()
+        cancelled = await self.recv_type(a, "emergency_cancelled")
+        self.assertEqual(cancelled["alert_id"], "alert_5")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

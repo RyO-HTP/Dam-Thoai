@@ -230,7 +230,7 @@ async def apply_catalog_fix(event_pin, user_id):
     pending_seats[(event_pin, user_id)] = seat
     profile.update(seat)
     print(f"[{user_id}] {reason}: chuyển sang {seat}.")
-    await release_floors_of(user_id, keep_pin=event_pin, keep_channels=channels_of(profile))
+    await release_floors_of(user_id, keep_pin=event_pin, keep_channels=user_channels(user_id))
     ws = connected_clients.get(user_id)
     if ws is not None:
         await safe_send(ws, seat_assigned_payload(event_pin, seat, reason=reason))
@@ -487,7 +487,7 @@ async def handle_register(websocket, user_id, data):
         await notify_user_list(previous_pin)  # Nhóm cũ: bớt một người
 
     # Đổi sự kiện/vai trò: thu hồi lượt nói ở những kênh không còn thuộc về
-    await release_floors_of(user_id, keep_pin=event_pin, keep_channels=channels_of(client_profiles[user_id]))
+    await release_floors_of(user_id, keep_pin=event_pin, keep_channels=user_channels(user_id))
     # Cho máy vừa vào biết kênh nào đang có người nói
     for (pin, channel_id), current in list(floors.items()):
         if pin == event_pin:
@@ -524,6 +524,25 @@ def channels_of(profile):
     return {group}
 
 
+SOS_PREFIX = "sos_"
+
+
+def sos_channel(alert_id):
+    """Kênh tạm của một cuộc gọi khẩn cấp: nối người phát với những người nhận, vượt luật vai trò."""
+    return SOS_PREFIX + alert_id
+
+
+def user_channels(user_id):
+    """Các kênh một người được nói: kênh theo vai trò + kênh khẩn cấp đang mở có người đó."""
+    profile = client_profiles.get(user_id, {})
+    channels = set(channels_of(profile))
+    pin = profile.get("event_pin", "")
+    for alert_id, e in emergencies.items():
+        if e["event_pin"] == pin and (user_id == e["from_id"] or user_id in e["targets"]):
+            channels.add(sos_channel(alert_id))
+    return channels
+
+
 def floor_state_payload(channel_id, holder_id, preempted_id=None, reason=""):
     return json.dumps({
         "type": "floor_state",
@@ -540,7 +559,7 @@ async def handle_floor_request(websocket, user_id, data):
     profile = client_profiles.get(user_id, {})
     pin = profile.get("event_pin", "")
     channel_id = str(data.get("channel_id") or "")
-    if channel_id not in channels_of(profile):
+    if channel_id not in user_channels(user_id):
         await safe_send(websocket, json.dumps({
             "type": "floor_denied", "channel_id": channel_id, "holder_id": None, "reason": "not_member",
         }))
@@ -699,6 +718,9 @@ async def handle_emergency(websocket, user_id, data):
         m["user_id"] for m in members_of(pin)
         if m["user_id"] != user_id and (wanted is None or m["user_id"] in wanted)
     ]
+    # Mỗi người chỉ một cuộc gọi khẩn cấp: phát cái mới thì kết thúc cái cũ
+    for old_id in [a for a, e in emergencies.items() if e["from_id"] == user_id and a != alert_id]:
+        await end_emergency(old_id)
     emergencies[alert_id] = {"from_id": user_id, "event_pin": pin, "targets": targets}
 
     payload = json.dumps({
@@ -724,10 +746,21 @@ async def handle_emergency_cancel(user_id, data):
     info = emergencies.get(alert_id)
     if info is None or info["from_id"] != user_id:
         return
-    del emergencies[alert_id]
+    await end_emergency(alert_id)
+
+
+async def end_emergency(alert_id):
+    """Kết thúc cảnh báo: báo máy nhận tắt cảnh báo, rời kênh khẩn cấp, trả lượt nói của kênh đó."""
+    info = emergencies.pop(alert_id, None)
+    if info is None:
+        return
     payload = json.dumps({"type": "emergency_cancelled", "alert_id": alert_id, "event_pin": info["event_pin"]})
     targets = [connected_clients[t] for t in info["targets"] if t in connected_clients]
     await asyncio.gather(*(safe_send(ws, payload) for ws in targets))
+    key = (info["event_pin"], sos_channel(alert_id))
+    holder = floors.get(key)
+    if holder is not None:
+        await release_floor(key, holder["user_id"], reason="left")
 
 
 async def handle_set_seat(websocket, user_id, data):
@@ -767,7 +800,7 @@ async def handle_set_seat(websocket, user_id, data):
     target.update(seat)
     print(f"[{user_id}] đổi vai trò của [{target_id}] thành {seat}.")
     # Lượt nói trên kênh người đó không còn thuộc về thì nhả ra
-    await release_floors_of(target_id, keep_pin=pin, keep_channels=channels_of(target))
+    await release_floors_of(target_id, keep_pin=pin, keep_channels=user_channels(target_id))
     target_ws = connected_clients.get(target_id)
     if target_ws is not None:
         await safe_send(target_ws, seat_assigned_payload(pin, seat, sender.get("display_name")))
@@ -817,9 +850,9 @@ async def signaling_handler(websocket):
             profile = client_profiles.pop(user_id, {})
             await notify_user_list(profile.get("event_pin", ""))
             await release_floors_of(user_id)  # Mất kết nối: nhả lượt nói cho người khác
-            # Cảnh báo của người vừa rời: máy nhận tự tắt sau 90 giây, chỉ cần quên trên server
+            # Người phát cảnh báo rời đi: kết thúc cuộc gọi khẩn cấp của họ cho mọi máy nhận
             for alert_id in [a for a, e in emergencies.items() if e["from_id"] == user_id]:
-                del emergencies[alert_id]
+                await end_emergency(alert_id)
 
 
 # ----------------------------------------------------------------------------

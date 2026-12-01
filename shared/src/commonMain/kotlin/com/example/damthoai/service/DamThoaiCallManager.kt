@@ -373,7 +373,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         _seat.value = newSeat
         // Chỉ đổi tên kênh (cùng vai trò, cùng kênh): giữ kênh đang phát, không ngắt ai
         if (sameChannels) return
-        _talkChannelId.value = defaultTalkChannel(newSeat)
+        // Đang nói ở kênh khẩn cấp: giữ nguyên; kết thúc cuộc gọi khẩn cấp thì về kênh mặc định mới
+        if (_emergency.value?.talking == true) talkChannelBeforeEmergency = defaultTalkChannel(newSeat)
+        else _talkChannelId.value = defaultTalkChannel(newSeat)
         _speakers.value = emptyMap()
         evaluatePeers(_onlineMembers.value)
     }
@@ -707,7 +709,10 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             is SignalingEvent.EmergencyReceived -> {
                 if (event.eventPin != AppStartPrefs.getEventPin() || event.fromId == AppStartPrefs.getUserId()) return
                 Log.w(TAG, "Nhận cảnh báo khẩn cấp ${event.alertId} từ ${event.fromName}")
-                receivedAlertId = event.alertId
+                closeEmergency()
+                // Nối trước với người gọi (chưa nghe/nói) để bấm "Trả lời" là nói được ngay
+                _emergency.value = EmergencyCall(event.alertId, setOf(event.fromId), outgoing = false)
+                evaluatePeers(_onlineMembers.value)
                 EmergencyAlertManager.trigger(
                     EmergencyAlert(
                         id = event.alertId,
@@ -720,18 +725,20 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             }
 
             is SignalingEvent.EmergencyCancelled -> {
-                if (event.alertId != receivedAlertId) return
-                receivedAlertId = null
+                val call = _emergency.value
+                if (call == null || call.outgoing || call.alertId != event.alertId) return
+                closeEmergency()
                 if (EmergencyAlertManager.currentAlert.value?.id == event.alertId) EmergencyAlertManager.stop()
-                _floorNotices.tryEmit("Cảnh báo khẩn cấp đã kết thúc")
+                _floorNotices.tryEmit("Cuộc gọi khẩn cấp đã kết thúc")
             }
 
             is SignalingEvent.EmergencySent -> {
-                if (event.alertId != outgoingAlertId) return
+                val call = _emergency.value
+                if (call == null || !call.outgoing || call.alertId != event.alertId) return
                 _floorNotices.tryEmit(
                     when {
                         event.reason.isNotBlank() -> {
-                            outgoingAlertId = null
+                            closeEmergency()
                             "Máy chủ từ chối: chỉ chủ sự kiện mới được phát cảnh báo khẩn cấp"
                         }
                         event.delivered.isEmpty() -> "Không ai nhận được cảnh báo (người được chọn đã offline)"
@@ -751,7 +758,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     /** Các kênh mình dùng chung với [userId] theo luật phân tầng (rỗng = không được kết nối). */
     private fun allowedChannelsWith(userId: String): Set<String> {
         val member = _onlineMembers.value.firstOrNull { it.userId == userId } ?: return emptySet()
-        return TeamChannels.sharedChannels(_seat.value, member.seat())
+        return channelsWith(member)
     }
 
     /**
@@ -764,7 +771,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     private fun handleFloorState(event: SignalingEvent.FloorState) {
         floor.onState(event.channelId, event.holderId, event.preemptedId, event.reason)
 
-        if (event.channelId !in TeamChannels.channelsOf(_seat.value)) return
+        if (event.channelId !in myChannels()) return
         val holder = event.holderId
         val previousHolder = _speakers.value[event.channelId]?.firstOrNull()
         _speakers.value = if (holder == null) {
@@ -774,7 +781,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         }
 
         val me = AppStartPrefs.getUserId()
-        if (holder != null && holder != me && holder != previousHolder && _talkChannelId.value != event.channelId) {
+        if (holder != null && holder != me && holder != previousHolder && _talkChannelId.value != event.channelId &&
+            !event.channelId.startsWith(TeamChannels.SOS_PREFIX)
+        ) {
             val channelName = TeamChannels.channelName(event.channelId, _seat.value.groupName)
             Log.d(TAG, "$holder đang nói trên ${event.channelId} (không phải kênh đang chọn): chỉ báo")
             _floorNotices.tryEmit("${memberLabel(holder, withRole = true)} đang gọi trên $channelName. Chạm kênh đó để chuyển mic và nghe.")
@@ -823,10 +832,9 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      */
     private fun evaluatePeers(members: List<OnlineMember>) {
         val myUid = AppStartPrefs.getUserId()
-        val mySeat = _seat.value
         val allowed = members
             .filter { it.userId != myUid }
-            .associate { it.userId to TeamChannels.sharedChannels(mySeat, it.seat()) }
+            .associate { it.userId to channelsWith(it) }
             .filterValues { it.isNotEmpty() }
 
         peerSessions.keys.filter { it !in allowed }.forEach { gone ->
@@ -1129,29 +1137,95 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         EmergencyAlertManager.trigger(alert)
     }
 
-    // Cảnh báo khẩn cấp mình đang phát (để kết thúc) và cảnh báo mình vừa nhận (để biết khi nó kết thúc)
-    private var outgoingAlertId: String? = null
-    private var receivedAlertId: String? = null
+    /**
+     * Cuộc gọi khẩn cấp đang mở: [peers] là những người nối với mình qua kênh khẩn cấp
+     * ([TeamChannels.sosChannel]), VƯỢT luật vai trò (chủ sự kiện nói được với cả thành viên thường).
+     * [outgoing] = mình là người phát; [talking] = mic/loa đang ở kênh khẩn cấp.
+     */
+    data class EmergencyCall(
+        val alertId: String,
+        val peers: Set<String>,
+        val outgoing: Boolean,
+        val talking: Boolean = false
+    ) {
+        val channelId: String get() = TeamChannels.sosChannel(alertId)
+    }
+
+    private val _emergency = MutableStateFlow<EmergencyCall?>(null)
+    /** Cuộc gọi khẩn cấp hiện tại (null = không có). UI dùng để biết người tham gia và khi nào kết thúc. */
+    val emergency: StateFlow<EmergencyCall?> = _emergency.asStateFlow()
+    // Kênh đang phát trước khi vào kênh khẩn cấp (trả lại khi cuộc gọi khẩn cấp kết thúc)
+    private var talkChannelBeforeEmergency: String? = null
 
     /**
-     * CHỈ chủ sự kiện: phát cảnh báo khẩn cấp qua máy chủ tới [targetIds] (rỗng = cả sự kiện).
-     * Máy nhận rung, nháy đèn và hiện màn cảnh báo. Máy chủ kiểm tra lại quyền.
+     * CHỈ chủ sự kiện: phát cảnh báo khẩn cấp qua máy chủ tới [targetIds] (rỗng = cả sự kiện) và mở
+     * kênh khẩn cấp để nói chuyện ngay với họ. Máy nhận rung, nháy đèn, hiện màn cảnh báo.
      * @return false nếu máy này không phải chủ sự kiện hoặc chưa kết nối máy chủ.
      */
     fun sendEmergency(targetIds: Set<String>): Boolean {
         if (!AppStartPrefs.isOrganizer()) return false
-        cancelEmergency()
-        val alertId = "alert_${currentTimeMillis()}_${AppStartPrefs.getUserId()}"
+        endEmergency()
+        val me = AppStartPrefs.getUserId()
+        val alertId = "alert_${currentTimeMillis()}_$me"
         if (!signalingClient.sendEmergency(alertId, targetIds)) return false
-        outgoingAlertId = alertId
+        val peers = targetIds.ifEmpty { _onlineMembers.value.map { it.userId }.toSet() } - me
+        _emergency.value = EmergencyCall(alertId, peers, outgoing = true)
+        evaluatePeers(_onlineMembers.value)
+        enterEmergencyTalk()
         return true
     }
 
-    /** Kết thúc cảnh báo khẩn cấp mình đang phát (máy nhận tắt rung/đèn). */
-    fun cancelEmergency() {
-        val alertId = outgoingAlertId ?: return
-        outgoingAlertId = null
-        signalingClient.sendEmergencyCancel(alertId)
+    /** Người nhận bấm "Trả lời": chuyển mic và loa sang kênh khẩn cấp để nói chuyện với người gọi. */
+    fun answerEmergency() {
+        val call = _emergency.value ?: return
+        if (!call.outgoing) enterEmergencyTalk()
+    }
+
+    /**
+     * Rời cuộc gọi khẩn cấp (bấm "Kết thúc", "Để sau" hoặc rời sự kiện). Người phát thì báo máy chủ
+     * kết thúc cho mọi máy nhận; người nhận chỉ tự rời. Mic và loa quay về kênh trước đó.
+     */
+    fun endEmergency() {
+        val call = _emergency.value ?: return
+        if (call.outgoing) signalingClient.sendEmergencyCancel(call.alertId)
+        closeEmergency()
+    }
+
+    /** Chuyển kênh phát sang kênh khẩn cấp (đang giữ PTT thì xin lượt lại trên kênh mới). */
+    private fun enterEmergencyTalk() {
+        val call = _emergency.value ?: return
+        if (call.talking) return
+        _emergency.value = call.copy(talking = true)
+        talkChannelBeforeEmergency = _talkChannelId.value
+        _talkChannelId.value = call.channelId
+        applyPeerAudio()
+        if (_isPttPressed.value) floor.switchChannel(call.channelId)
+    }
+
+    /** Xoá cuộc gọi khẩn cấp trên máy này: trả kênh phát cũ, đóng kết nối chỉ dành cho cuộc gọi đó. */
+    private fun closeEmergency() {
+        val call = _emergency.value ?: return
+        _emergency.value = null
+        if (_talkChannelId.value == call.channelId) {
+            val back = talkChannelBeforeEmergency?.takeIf { it in TeamChannels.channelsOf(_seat.value) }
+                ?: defaultTalkChannel(_seat.value)
+            _talkChannelId.value = back
+            if (_isPttPressed.value) floor.switchChannel(back)
+        }
+        talkChannelBeforeEmergency = null
+        _speakers.value = _speakers.value - call.channelId
+        evaluatePeers(_onlineMembers.value)
+    }
+
+    /** Kênh của mình: theo vai trò, cộng kênh khẩn cấp nếu đang có cuộc gọi khẩn cấp. */
+    private fun myChannels(): Set<String> =
+        TeamChannels.channelsOf(_seat.value).toSet() + listOfNotNull(_emergency.value?.channelId)
+
+    /** Kênh dùng chung với [member]: theo vai trò, cộng kênh khẩn cấp nếu họ ở trong cuộc gọi khẩn cấp. */
+    private fun channelsWith(member: OnlineMember): Set<String> {
+        val shared = TeamChannels.sharedChannels(_seat.value, member.seat())
+        val call = _emergency.value ?: return shared
+        return if (member.userId in call.peers) shared + call.channelId else shared
     }
 
     /** Âm lượng nghe tiếng đàm thoại (0..1), do thanh âm lượng của kênh đang nghe điều khiển. */
@@ -1184,7 +1258,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      * Rời sự kiện: đóng cuộc gọi, ngắt signaling (danh sách thành viên của mọi người cập nhật ngay).
      */
     fun leaveEvent() {
-        cancelEmergency()
+        endEmergency()
         endCall()
         PttController.setPttModeEnabled(true) // Trả lại chế độ PTT mặc định cho lần vào sau
         stopConnectionSupervisor()

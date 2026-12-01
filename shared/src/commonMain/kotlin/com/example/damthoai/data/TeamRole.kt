@@ -81,9 +81,16 @@ object TeamChannels {
     fun sharedChannels(a: Seat, b: Seat): Set<String> =
         channelsOf(a).toSet() intersect channelsOf(b).toSet()
 
-    fun channelName(channelId: String, groupName: String = ""): String = when (channelId) {
-        COMMAND_ID -> COMMAND_NAME
-        GENERAL_ID -> GENERAL_NAME
+    /** Kênh tạm của một cuộc gọi khẩn cấp (khớp signaling_server.py): nối người gọi với người nhận, vượt luật vai trò. */
+    const val SOS_PREFIX = "sos_"
+    const val SOS_NAME = "Kênh khẩn cấp"
+
+    fun sosChannel(alertId: String): String = SOS_PREFIX + alertId
+
+    fun channelName(channelId: String, groupName: String = ""): String = when {
+        channelId == COMMAND_ID -> COMMAND_NAME
+        channelId == GENERAL_ID -> GENERAL_NAME
+        channelId.startsWith(SOS_PREFIX) -> SOS_NAME
         else -> groupName.ifBlank { channelId }
     }
 }

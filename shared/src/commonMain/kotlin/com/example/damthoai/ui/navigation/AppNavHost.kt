@@ -327,13 +327,19 @@ fun AppNavHost(
         composable(AppRoute.EmergencyAlertIncoming.route) {
             EmergencyAlertIncomingScreen(
                 onAccept = {
-                    selectedEmergencyMemberIds = null
+                    // Trả lời: mic và loa chuyển sang kênh khẩn cấp, nói chuyện được với người gọi
+                    callManager.answerEmergency()
+                    selectedEmergencyMemberIds = callManager.emergency.value?.peers
                     activeEmergencyAlert = EmergencyAlertManager.currentAlert.value
                     EmergencyAlertManager.acknowledge()
-                    navController.navigate(AppRoute.EmergencyActiveCall.route)
+                    // Bỏ màn "Cảnh báo đến" khỏi ngăn xếp: kết thúc cuộc gọi không quay lại màn đó
+                    navController.navigate(AppRoute.EmergencyActiveCall.route) {
+                        popUpTo(AppRoute.EmergencyAlertIncoming.route) { inclusive = true }
+                    }
                 },
                 onDecline = {
                     EmergencyAlertManager.snooze()
+                    callManager.endEmergency()
                     navController.popBackStack()
                 },
                 alertFlow = EmergencyAlertManager.currentAlert,
@@ -342,13 +348,29 @@ fun AppNavHost(
             )
         }
         composable(AppRoute.EmergencyActiveCall.route) {
+            // Người gọi kết thúc (hoặc rời đi): máy nhận tự đóng màn cuộc gọi khẩn cấp
+            LaunchedEffect(Unit) {
+                var started = false
+                callManager.emergency.collect { call ->
+                    if (call != null) started = true
+                    else if (started) {
+                        selectedEmergencyMemberIds = null
+                        activeEmergencyAlert = null
+                        navController.popBackStack()
+                    }
+                }
+            }
             EmergencyActiveCallScreen(
                 onEndCall = {
-                    // Mình là người phát: báo các máy đã nhận tắt cảnh báo (người nhận thì không làm gì)
-                    callManager.cancelEmergency()
-                    selectedEmergencyMemberIds = null
-                    activeEmergencyAlert = null
-                    navController.popBackStack()
+                    // Người phát: kết thúc cho mọi máy nhận. Người nhận: tự rời kênh khẩn cấp.
+                    // Còn cuộc gọi thì bộ theo dõi ở trên tự đóng màn (không đóng 2 lần)
+                    if (callManager.emergency.value != null) {
+                        callManager.endEmergency()
+                    } else {
+                        selectedEmergencyMemberIds = null
+                        activeEmergencyAlert = null
+                        navController.popBackStack()
+                    }
                 },
                 activeParticipants = onlineMembers
                     .filter { member ->
