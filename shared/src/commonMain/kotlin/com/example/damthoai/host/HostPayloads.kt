@@ -45,6 +45,38 @@ internal object HostPayloads {
         put("conn_id", p.connId)
     }
 
+    // signaling_server.py: verify_organizer / handle_register (gói organizer_denied)
+    fun organizerDenied(pin: String, reason: String): JsonObject = buildJsonObject {
+        put("type", "organizer_denied")
+        put("event_pin", pin)
+        put("reason", reason)
+    }
+
+    // signaling_server.py: kicked_payload
+    fun kicked(pin: String, byName: String?): JsonObject = buildJsonObject {
+        put("type", "kicked")
+        put("event_pin", pin)
+        put("by_name", byName?.ifEmpty { null } ?: "Chủ sự kiện")
+    }
+
+    // signaling_server.py: seat_assigned_payload
+    fun seatAssigned(seat: HostSeat, byName: String?, reason: String, sig: String): JsonObject = buildJsonObject {
+        put("type", "seat_assigned")
+        put("team_role", seat.teamRole)
+        put("channel_id", seat.channelId)
+        put("channel_name", seat.channelName)
+        put("by_name", byName?.ifEmpty { null } ?: "Chủ sự kiện")
+        put("reason", reason)
+        put("sig", sig)
+    }
+
+    // signaling_server.py: handle_set_seat / handle_kick (nhánh deny)
+    fun setSeatDenied(targetId: String, reason: String): JsonObject = buildJsonObject {
+        put("type", "set_seat_denied")
+        put("target_id", targetId)
+        put("reason", reason)
+    }
+
     // signaling_server.py: notify_user_list
     fun userList(pin: String, members: List<JsonObject>): JsonObject = buildJsonObject {
         put("type", "user_list")

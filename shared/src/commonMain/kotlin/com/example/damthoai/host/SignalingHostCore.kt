@@ -24,6 +24,7 @@ class SignalingHostCore(
     internal val userOf = LinkedHashMap<Int, String>()
 
     internal val floor = HostFloorControl(this, clock)
+    internal val admin = HostAdmin(this)
 
     /** Tăng mỗi lần một máy mở socket mới (xem "conn_id" trong handle_register). */
     private var connCounter = 0
@@ -50,6 +51,8 @@ class SignalingHostCore(
             "ptt" -> userOf[conn]?.let { floor.relayPtt(it, data) } ?: emptyList()
             "floor_request" -> userOf[conn]?.let { floor.request(it, data) } ?: emptyList()
             "floor_release" -> userOf[conn]?.let { floor.release(it, channelOf(data)) } ?: emptyList()
+            "set_seat" -> userOf[conn]?.let { admin.setSeat(it, data) } ?: emptyList()
+            "kick" -> userOf[conn]?.let { admin.kick(it, data) } ?: emptyList()
             "floor_keepalive" -> {
                 userOf[conn]?.let { floor.keepalive(it, channelOf(data)) }
                 emptyList()
@@ -115,13 +118,17 @@ class SignalingHostCore(
     // Xử lý gói tin
     // ------------------------------------------------------------------
 
-    // signaling_server.py: handle_register (chưa có token, device_key, chữ ký vai trò, bị cấm)
+    // signaling_server.py: handle_register (bỏ qua token: không có SIGNALING_TOKEN khi chạy ngoại tuyến)
     private fun handleRegister(conn: Int, data: JsonObject): List<HostOutbound> {
         val idElement = data["user_id"]
         if (!truthy(idElement)) return emptyList()
         val newUserId = (idElement as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (newUserId == null || newUserId.length > MAX_USER_ID_LEN) {
             return listOf(HostOutbound(conn, "", CLOSE_BAD_REQUEST, "bad user_id"))
+        }
+        // ID đã thuộc máy khác (device_key khác): từ chối trước khi đổi bất cứ trạng thái nào
+        if (!admin.claimUserId(newUserId, data.str("device_key").ifEmpty { null })) {
+            return listOf(HostOutbound(conn, "", CLOSE_USER_ID_TAKEN, "user_id taken"))
         }
         val out = mutableListOf<HostOutbound>()
         val oldUserId = userOf[conn]
@@ -156,10 +163,25 @@ class SignalingHostCore(
             eventPin = ""
         }
 
+        // Đã bị chủ sự kiện xoá: không cho vào lại sự kiện này (kể cả quét QR / nhập PIN lại)
+        if (eventPin.isNotEmpty() && admin.isBanned(newUserId)) {
+            out += sendTo(newUserId, HostPayloads.kicked(eventPin, null))
+            eventPin = ""
+        }
+
+        // Vừa TẠO sự kiện mới (new_event) mà PIN đã thuộc sự kiện này (khác mã quản trị): báo trùng
+        if (eventPin.isNotEmpty() && claimsOrganizer && truthy(data["new_event"]) && admin.newEventPinTaken(data)) {
+            out += sendTo(newUserId, HostPayloads.organizerDenied(eventPin, "pin_taken"))
+            eventPin = ""
+        }
+
         // Chủ sự kiện phải chứng minh bằng mã quản trị; sai mã thì vào như người thường
-        // (Task 3 thay bằng bản port đầy đủ verify_organizer)
-        val isOrganizer = claimsOrganizer && eventPin.isNotEmpty() &&
-            data.str("admin_code").trim().uppercase() == event.adminCode
+        var isOrganizer = false
+        if (claimsOrganizer && eventPin.isNotEmpty()) {
+            val (ok, extra) = admin.verifyOrganizer(newUserId, data)
+            isOrganizer = ok
+            out += extra
+        }
 
         // Mã phiên kết nối: đổi mỗi khi máy kết nối socket MỚI
         val prevConn = profiles[newUserId]?.connId
@@ -175,6 +197,9 @@ class SignalingHostCore(
             channelName = data.str("channel_name").trim(),
             seatSig = data.str("seat_sig").trim().take(MAX_SEAT_SIG_LEN)
         )
+
+        // Vai trò chờ xác nhận / chữ ký vai trò / danh mục phòng ban
+        out += admin.afterRegister(newUserId)
 
         if (isFirstRegister) {
             // Cấp cấu hình STUN/TURN để thiết bị mở được cuộc gọi WebRTC
@@ -218,5 +243,6 @@ class SignalingHostCore(
         private const val MAX_SEAT_SIG_LEN = 64
         const val CLOSE_REPLACED = 4000
         const val CLOSE_BAD_REQUEST = 4002
+        const val CLOSE_USER_ID_TAKEN = 4009
     }
 }
