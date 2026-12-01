@@ -18,10 +18,8 @@
 | `signaling_server.py` | Máy chủ Signaling **mà app đang dùng** |
 | `webrtc_config.py` | Danh sách máy chủ STUN/TURN gửi cho app |
 | `render.yaml` | Cấu hình deploy máy chủ lên Render |
-| `mdns_broadcaster.py` | Chỉ phát mDNS (thường không cần, server đã tự phát) |
-| `archive/` | Các backend cũ app **không** dùng: Go theo từng tuần (`backend-tv5/`), Node `server.js`. Xem `archive/README.md` |
+| `tests/` | Kiểm tra tự động cho máy chủ Signaling |
 | `docs/` | Tài liệu test thực địa |
-| `TVx Báo cáo Tuần y.md` | Báo cáo tuần của từng thành viên |
 
 ## 1. Chạy app Android
 
