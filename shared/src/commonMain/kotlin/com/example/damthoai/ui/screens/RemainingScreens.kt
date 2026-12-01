@@ -159,6 +159,7 @@ fun MultiLevelConnectionScreen(
     val localNetworkEnabled by ConnectionManager.localNetworkEnabled.collectAsStateWithLifecycle()
     val callManager = com.example.damthoai.service.DamThoaiCallManager.getInstance()
     val serverStatus by callManager.serverStatus.collectAsStateWithLifecycle()
+    val hostedClients by callManager.hostedClients.collectAsStateWithLifecycle()
 
     MultiLevelConnectionContent(
         onBack = onBack,
@@ -166,6 +167,7 @@ fun MultiLevelConnectionScreen(
         internetEnabled = internetEnabled,
         localNetworkEnabled = localNetworkEnabled,
         serverStatus = serverStatus,
+        hostedClients = hostedClients,
         allowCustomServer = callManager.allowCustomServer,
         initialCustomUrl = callManager.manualServerUrl(),
         onInternetChange = ConnectionManager::setInternetEnabled,
@@ -180,6 +182,7 @@ private fun MultiLevelConnectionContent(
     internetEnabled: Boolean,
     localNetworkEnabled: Boolean,
     serverStatus: com.example.damthoai.service.ServerStatus,
+    hostedClients: Int = 0,
     onInternetChange: (Boolean) -> Unit,
     onLocalNetworkChange: (Boolean) -> Unit,
     allowCustomServer: Boolean = false,
@@ -217,7 +220,11 @@ private fun MultiLevelConnectionContent(
             com.example.damthoai.ui.components.IosSectionHeader("Máy chủ hiện tại")
             com.example.damthoai.ui.components.IosGroup {
                 val (statusText, statusDetail) = when (serverStatus) {
-                    is com.example.damthoai.service.ServerStatus.Connected -> "Đã kết nối" to serverStatus.url
+                    is com.example.damthoai.service.ServerStatus.Connected ->
+                        // Máy chủ chạy ngay trên máy này (không có Internet, không có máy chủ nào khác)
+                        if (serverStatus.url == com.example.damthoai.service.HostingPolicy.LOCAL_URL) {
+                            "Máy này đang làm máy chủ" to "Không có Internet · $hostedClients người đang kết nối"
+                        } else "Đã kết nối" to serverStatus.url
                     com.example.damthoai.service.ServerStatus.Searching -> "Đang tìm máy chủ…" to savedUrl.ifEmpty { "Tự động" }
                     com.example.damthoai.service.ServerStatus.Reconnecting -> "Đang kết nối lại…" to savedUrl.ifEmpty { "Tự động" }
                     is com.example.damthoai.service.ServerStatus.NotFound -> "Không kết nối được" to

@@ -2,6 +2,11 @@ package com.example.damthoai
 
 import com.example.damthoai.network.AndroidLanProbe
 import com.example.damthoai.network.ServerLocator
+import com.example.damthoai.platform.DiscoveredServer
+import com.example.damthoai.platform.LanProbe
+import com.example.damthoai.platform.ServerDiscovery
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,5 +95,24 @@ class ServerLocatorTest {
         val targets = AndroidLanProbe.lanScanTargets()
         assertTrue(targets.none { it.startsWith("127.") })
         assertTrue(targets.all { it.split('.').size == 4 })
+    }
+
+    @Test
+    fun boQuaMayChuCuaChinhMinhTrenMdns() {
+        // mDNS thấy dịch vụ do chính máy này quảng bá (đang làm máy chủ) → phải bỏ qua
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> =
+                flowOf(DiscoveredServer("BoDamPhone-X", "192.168.43.1", 8765))
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking {
+            ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, excludeHosts = setOf("192.168.43.1"))
+        }
+        assertNull(found)
     }
 }

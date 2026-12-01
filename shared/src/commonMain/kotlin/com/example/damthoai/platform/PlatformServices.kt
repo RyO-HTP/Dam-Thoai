@@ -21,6 +21,9 @@ interface LanProbe {
 
     /** Các IPv4 cùng dải /24 với mạng LAN máy đang tham gia (trừ chính máy). */
     fun lanScanTargets(): List<String>
+
+    /** Các IPv4 nội bộ của chính máy này (để không nhận nhầm máy chủ do chính mình chạy). */
+    fun ownLanIps(): Set<String> = emptySet()
 }
 
 /** Báo khi đổi mạng (Wi-Fi <-> 4G) để chạy Seamless Handover. */

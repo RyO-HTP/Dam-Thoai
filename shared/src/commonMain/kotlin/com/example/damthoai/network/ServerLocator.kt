@@ -158,9 +158,15 @@ class ServerLocator(
      * nếu máy nào tìm thấy server LAN trước sẽ vào nhầm server khác và không thấy nhau.
      *
      * @param searchLan false = không tìm trong mạng LAN (người dùng nhập máy chủ riêng, hoặc tắt "Mạng nội bộ").
+     * @param excludeHosts các host bỏ qua khi tìm trong LAN (VD IP của chính máy này khi nó đang làm máy chủ,
+     *   kẻo mDNS/quét cổng thấy chính nó).
      * @return URL của máy chủ đang hoạt động, hoặc null nếu không thấy.
      */
-    suspend fun locate(candidates: List<String>, searchLan: Boolean = true): String? {
+    suspend fun locate(
+        candidates: List<String>,
+        searchLan: Boolean = true,
+        excludeHosts: Set<String> = emptySet()
+    ): String? {
         for (url in candidates) {
             if (isServerAlive(url, lanProbe)) {
                 Log.d(TAG, "Máy chủ đang hoạt động: $url")
@@ -171,22 +177,24 @@ class ServerLocator(
         if (!searchLan) return null
         // Quét LAN dùng cổng của địa chỉ LAN đã biết (nếu có), mặc định 8765
         val port = candidates.firstOrNull { isLanUrl(it) }?.let { portOf(it) } ?: DEFAULT_PORT
-        return locateOnLan(port)
+        return locateOnLan(port, excludeHosts)
     }
 
     /** mDNS và quét cổng chạy song song; lấy kết quả đến trước. */
-    private suspend fun locateOnLan(port: Int): String? {
+    private suspend fun locateOnLan(port: Int, excludeHosts: Set<String> = emptySet()): String? {
         Log.d(TAG, "Tìm máy chủ trong mạng LAN (cổng $port)...")
         val found = withTimeoutOrNull(LAN_SEARCH_TIMEOUT_MS) {
             coroutineScope {
                 val result = CompletableDeferred<String>()
                 val mdnsJob = launch {
-                    mdns.serverFound.collect { server -> result.complete(server.wsUrl) }
+                    mdns.serverFound.collect { server ->
+                        if (server.host !in excludeHosts) result.complete(server.wsUrl)
+                    }
                 }
                 mdns.startDiscovery()
                 val scanJob = launch {
                     // Quét xong mà không thấy thì không làm gì: vẫn chờ mDNS tới hết thời gian
-                    scanLan(port)?.let { host -> result.complete("ws://$host:$port") }
+                    scanLan(port, excludeHosts)?.let { host -> result.complete("ws://$host:$port") }
                 }
                 try {
                     result.await()
@@ -207,8 +215,8 @@ class ServerLocator(
      * từ danh sách; một thợ tìm thấy là tất cả dừng. (~254 địa chỉ × 0,5s / 64 thợ ≈ 2 giây.)
      */
     @OptIn(ExperimentalAtomicApi::class)
-    private suspend fun scanLan(port: Int): String? = withContext(Dispatchers.IO) {
-        val targets = lanProbe.lanScanTargets()
+    private suspend fun scanLan(port: Int, excludeHosts: Set<String>): String? = withContext(Dispatchers.IO) {
+        val targets = lanProbe.lanScanTargets().filter { it !in excludeHosts }
         if (targets.isEmpty()) return@withContext null
         Log.d(TAG, "Quét ${targets.size} địa chỉ LAN tìm cổng $port")
         val nextIndex = AtomicInt(0)
