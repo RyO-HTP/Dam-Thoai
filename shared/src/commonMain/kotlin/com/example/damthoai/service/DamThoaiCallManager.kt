@@ -626,7 +626,15 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             catalog = AppStartPrefs.getCatalog(pin)?.map { CatalogEntry(it.id, it.name) }
         )
         Log.w(TAG, "Không có máy chủ nào: máy này tự làm máy chủ cho sự kiện $pin")
-        return host.start(event)
+        if (!host.start(event)) return false
+        // Đổi PIN đúng lúc máy chủ đang khởi động (joinEvent chưa thấy máy chủ chạy nên không tắt): tắt ngay,
+        // vòng giám sát sau sẽ bật lại cho mã mới, kẻo chủ sự kiện kẹt trong sự kiện trống
+        if (HostingPolicy.needsRestartForPin(host.running.value, host.hostedPin, AppStartPrefs.getEventPin())) {
+            Log.w(TAG, "Mã sự kiện đổi trong lúc bật máy chủ: tắt để bật lại cho mã mới")
+            host.stop()
+            return false
+        }
+        return true
     }
 
     /**
@@ -637,6 +645,12 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         val host = localServerHost ?: return
         var cloudStreak = 0
         while (true) {
+            // Máy chủ đang phục vụ mã cũ (đổi PIN lúc đang bật): tắt, kết nối rớt và bộ giám sát bật lại cho mã mới
+            if (HostingPolicy.needsRestartForPin(host.running.value, host.hostedPin, AppStartPrefs.getEventPin())) {
+                Log.w(TAG, "Máy chủ đang phục vụ mã ${host.hostedPin}, sự kiện đã đổi: tắt để bật lại")
+                host.stop()
+                return
+            }
             delay(HostingPolicy.YIELD_CHECK_MS)
             if (!hostingAllowedNow()) {
                 Log.w(TAG, "Không còn được làm máy chủ: tắt máy chủ trên máy này")
