@@ -184,7 +184,10 @@ data class RegisterMessage(
     val deviceKey: String? = null,
     /** Mã truy cập máy chủ (SIGNALING_TOKEN), gắn lúc build; null nếu bản build không có. */
     @SerialName("token")
-    val token: String? = null
+    val token: String? = null,
+    /** Chữ ký vai trò (từ mã QR hoặc seat_assigned): máy chủ chỉ công nhận vai trò có chữ ký đúng. */
+    @SerialName("seat_sig")
+    val seatSig: String? = null
 )
 
 /**
@@ -205,9 +208,12 @@ data class SeatMessage(
     val channelName: String = "",
     @SerialName("by_name")
     val byName: String? = null,
-    /** Lý do server chuyển chỗ: "" (chủ sự kiện đổi vai trò), "channel_renamed", "channel_deleted". */
+    /** Lý do server chuyển chỗ: "" (chủ sự kiện đổi vai trò), "channel_renamed", "channel_deleted", "unverified". */
     @SerialName("reason")
-    val reason: String? = null
+    val reason: String? = null,
+    /** Chữ ký của vai trò mới (server tính bằng mã quản trị); máy lưu lại và gửi kèm khi kết nối lại. */
+    @SerialName("sig")
+    val sig: String? = null
 )
 
 /**

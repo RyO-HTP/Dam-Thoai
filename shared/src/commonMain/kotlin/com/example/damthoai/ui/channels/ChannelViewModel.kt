@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -87,6 +88,9 @@ class ChannelViewModel : ViewModel() {
                     "channel_deleted" -> AppToast.show(
                         "Kênh \"${change.oldGroupName}\" đã bị xoá. Bạn được chuyển về ${TeamChannels.GENERAL_NAME}."
                     )
+                    "unverified" -> AppToast.show(
+                        "Mã QR không do chủ sự kiện cấp. Bạn được chuyển về ${TeamChannels.GENERAL_NAME}."
+                    )
                 }
                 val where = TeamChannels.channelsOf(change.seat)
                     .joinToString(" + ") { TeamChannels.channelName(it, change.seat.groupName) }
@@ -100,6 +104,10 @@ class ChannelViewModel : ViewModel() {
         // Quét QR vai trò mới: các kênh đã "rời" trước đó hiện lại
         viewModelScope.launch {
             callManager.seat.collect { local.update { it.copy(hidden = emptySet(), menuChannelId = null) } }
+        }
+        // Rời kênh: không phát vào kênh đã rời nữa (đổi sang kênh còn lại nếu đang phát ở đó)
+        viewModelScope.launch {
+            local.map { it.hidden }.distinctUntilChanged().collect { callManager.setHiddenChannels(it) }
         }
         // Âm lượng / tắt loa từng kênh → âm lượng nghe thật của những người trong kênh đó
         viewModelScope.launch {

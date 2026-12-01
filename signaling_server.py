@@ -184,9 +184,70 @@ def members_of(event_pin):
     return members
 
 
+# ----------------------------------------------------------------------------
+# CHỐNG TỰ NÂNG VAI TRÒ (chữ ký vai trò)
+# ----------------------------------------------------------------------------
+# Vai trò + kênh nhóm chỉ được công nhận khi: là chủ sự kiện (đã xác thực mã quản trị), là
+# "Thành viên · Kênh chung" (vào bằng PIN), hoặc kèm seat_sig đúng. seat_sig = HMAC-SHA256 của
+# "pin|team_role|channel_id" với khoá là mã quản trị: chủ sự kiện nhúng vào mã QR, server gửi kèm
+# seat_assigned. Người khác không có mã quản trị nên không tự tạo được QR "Trưởng ban".
+# REQUIRE_SEAT_SIG=1: hạ vai trò không hợp lệ về Thành viên · Kênh chung. Chưa đặt: chỉ ghi log
+# (để app cũ chưa gửi seat_sig không bị đẩy khỏi kênh nhóm giữa sự kiện).
+SEAT_SIG_LEN = 16
+
+
+def seat_sig(admin_code, event_pin, team_role, channel_id):
+    msg = f"{event_pin}|{team_role}|{channel_id}".encode()
+    return hmac.new(admin_code.encode(), msg, hashlib.sha256).hexdigest()[:SEAT_SIG_LEN]
+
+
+def seat_sig_for(event_pin, seat):
+    """Chữ ký cho [seat] của sự kiện (rỗng nếu server chưa biết mã quản trị)."""
+    code = (events.get(event_pin) or {}).get("admin_code")
+    if not code:
+        return ""
+    return seat_sig(code, event_pin, seat.get("team_role") or "tv", seat.get("channel_id") or GENERAL_CHANNEL)
+
+
+def seat_verified(event_pin, profile):
+    """True: vai trò hợp lệ; False: không hợp lệ; None: chưa biết (server chưa có mã quản trị)."""
+    role = profile.get("team_role") or "tv"
+    channel = profile.get("channel_id") or GENERAL_CHANNEL
+    if not event_pin or profile.get("is_organizer") or (role == "tv" and channel == GENERAL_CHANNEL):
+        return True
+    expected = seat_sig_for(event_pin, profile)
+    if not expected:
+        return None
+    sig = profile.get("seat_sig")
+    return isinstance(sig, str) and hmac.compare_digest(sig, expected)
+
+
+async def enforce_seat(event_pin, user_id):
+    """Vai trò của [user_id] không có chữ ký hợp lệ: hạ về Thành viên · Kênh chung (nếu bật
+    REQUIRE_SEAT_SIG). Trả True nếu đã hạ."""
+    profile = client_profiles.get(user_id)
+    if profile is None or profile.get("event_pin") != event_pin:
+        return False
+    if seat_verified(event_pin, profile) is not False:
+        return False
+    claimed = (profile.get("team_role"), profile.get("channel_id"))
+    if not _env_flag("REQUIRE_SEAT_SIG"):
+        print(f"[{user_id}] vai trò {claimed} chưa có chữ ký hợp lệ (REQUIRE_SEAT_SIG chưa bật: vẫn cho dùng).")
+        return False
+    seat = {"team_role": "tv", "channel_id": GENERAL_CHANNEL, "channel_name": GENERAL_NAME}
+    profile.update(seat)
+    print(f"[{user_id}] vai trò {claimed} không có chữ ký hợp lệ: hạ về Thành viên · Kênh chung.")
+    await release_floors_of(user_id, keep_pin=event_pin, keep_channels=user_channels(user_id))
+    ws = connected_clients.get(user_id)
+    if ws is not None:
+        await safe_send(ws, seat_assigned_payload(event_pin, seat, reason="unverified"))
+    return True
+
+
 def seat_assigned_payload(event_pin, seat, by_name=None, reason=""):
     """Gói "seat_assigned": báo một máy biết vai trò/phòng ban mới do chủ sự kiện đặt.
-    reason: "" (chủ sự kiện đổi vai trò), "channel_renamed" hoặc "channel_deleted"."""
+    reason: "" (chủ sự kiện đổi vai trò), "channel_renamed", "channel_deleted" hoặc "unverified".
+    Kèm "sig" (chữ ký vai trò) để máy đó gửi lại khi kết nối lại."""
     if not by_name:
         info = events.get(event_pin) or {}
         by_name = client_profiles.get(info.get("organizer_id"), {}).get("display_name")
@@ -195,6 +256,7 @@ def seat_assigned_payload(event_pin, seat, by_name=None, reason=""):
         **seat,
         "by_name": by_name or "Chủ sự kiện",
         "reason": reason,
+        "sig": seat_sig_for(event_pin, seat),
     })
 
 
@@ -437,6 +499,7 @@ async def handle_register(websocket, user_id, data):
         "team_role": str(data.get("team_role") or "tv").strip(),
         "channel_id": str(data.get("channel_id") or "ch_general").strip(),
         "channel_name": str(data.get("channel_name") or "").strip(),
+        "seat_sig": str(data.get("seat_sig") or "").strip()[:64],
     }
     # Chủ sự kiện đã đổi vai trò của máy này (có thể lúc máy đang offline): áp vai trò đó
     # cho tới khi máy xác nhận bằng cách đăng ký lại đúng vai trò mới.
@@ -449,6 +512,9 @@ async def handle_register(websocket, user_id, data):
         else:
             profile.update(pending)
             await safe_send(websocket, seat_assigned_payload(event_pin, pending))
+    # Vai trò tự khai (không do chủ sự kiện vừa đặt) phải có chữ ký hợp lệ
+    if not pending and event_pin and not is_organizer:
+        await enforce_seat(event_pin, user_id)
     # Kênh của máy này đã bị xoá/đổi tên khi máy offline, hoặc máy vừa quét QR cũ: sửa theo danh mục
     if event_pin and not is_organizer and await apply_catalog_fix(event_pin, user_id):
         save_state()
@@ -465,6 +531,10 @@ async def handle_register(websocket, user_id, data):
             # Đổi tên / xoá kênh: chuyển ngay những người đang online ở kênh đó
             for uid in [m["user_id"] for m in members_of(event_pin)]:
                 await apply_catalog_fix(event_pin, uid)
+        # Server vừa khởi động lại (chưa biết mã quản trị) nên đã tạm cho mọi vai trò:
+        # chủ sự kiện quay lại thì kiểm tra lại chữ ký của cả sự kiện
+        for uid in [m["user_id"] for m in members_of(event_pin) if m["user_id"] != user_id]:
+            await enforce_seat(event_pin, uid)
         save_state()
 
     if is_first_register:

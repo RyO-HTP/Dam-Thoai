@@ -4,11 +4,16 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.util.Log
 import com.example.damthoai.platform.NetworkMonitor
 
-/** Android: theo dõi đổi mạng Wi-Fi <-> 4G bằng ConnectivityManager (cài đặt [NetworkMonitor]). */
+/**
+ * Android: theo dõi đổi mạng Wi-Fi <-> 4G bằng ConnectivityManager (cài đặt [NetworkMonitor]).
+ *
+ * Chỉ theo dõi MẠNG MẶC ĐỊNH (mạng app đang dùng). Nếu theo dõi mọi mạng có Internet, máy vừa có
+ * Wi-Fi vừa giữ 4G chạy nền sẽ nhận onCapabilitiesChanged của cả hai (VD mỗi lần sóng 4G đổi) và
+ * tưởng nhầm là vừa đổi mạng, gây ICE Restart liên tục làm âm thanh ngắt quãng.
+ */
 class NetworkChangeReceiver(context: Context) : NetworkMonitor {
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var onNetworkChanged: () -> Unit = {}
@@ -18,6 +23,7 @@ class NetworkChangeReceiver(context: Context) : NetworkMonitor {
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             super.onCapabilitiesChanged(network, networkCapabilities)
+            // Mạng mặc định báo lại (VD đổi cường độ sóng) mà vẫn cùng loại: không phải đổi mạng
 
             val isWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
             val isCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
@@ -38,10 +44,11 @@ class NetworkChangeReceiver(context: Context) : NetworkMonitor {
 
     override fun start(onNetworkChanged: () -> Unit) {
         this.onNetworkChanged = onNetworkChanged
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        connectivityManager.registerNetworkCallback(request, networkCallback)
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+        } catch (e: Exception) {
+            Log.e("NetworkChange", "Không theo dõi được mạng: ${e.message}")
+        }
     }
 
     override fun stop() {

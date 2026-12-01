@@ -34,7 +34,7 @@ class ServerTestBase(unittest.IsolatedAsyncioTestCase):
         for d in (srv.connected_clients, srv.client_profiles, srv.events, srv.pending_seats,
                   srv.banned, srv.device_claims, srv.floors, srv.emergencies):
             d.clear()
-        for name in ("SIGNALING_TOKEN", "REQUIRE_DEVICE_KEY"):
+        for name in ("SIGNALING_TOKEN", "REQUIRE_DEVICE_KEY", "REQUIRE_SEAT_SIG"):
             os.environ.pop(name, None)
         self.server = await websockets.serve(srv.signaling_handler, "127.0.0.1", 0,
                                              process_request=srv.health_check, close_timeout=1)
@@ -46,7 +46,7 @@ class ServerTestBase(unittest.IsolatedAsyncioTestCase):
             await ws.close()
         self.server.close()
         await self.server.wait_closed()
-        for name in ("SIGNALING_TOKEN", "REQUIRE_DEVICE_KEY"):
+        for name in ("SIGNALING_TOKEN", "REQUIRE_DEVICE_KEY", "REQUIRE_SEAT_SIG"):
             os.environ.pop(name, None)
 
     async def register(self, user_id, device_key=None, token=None, event_pin="123456"):

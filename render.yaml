@@ -23,6 +23,10 @@ services:
       # nếu không app cũ sẽ bị từ chối. Xem readme.md > "Bảo mật máy chủ".
       - key: SIGNALING_TOKEN
         sync: false
+      # Chống tự nâng vai trò: đặt 1 SAU KHI mọi máy cài app mới và quét lại QR mới (đã ký).
+      # Xem readme.md > "Bảo mật máy chủ".
+      - key: REQUIRE_SEAT_SIG
+        sync: false
       - key: TURN_USERNAME
         sync: false
       - key: TURN_CREDENTIAL

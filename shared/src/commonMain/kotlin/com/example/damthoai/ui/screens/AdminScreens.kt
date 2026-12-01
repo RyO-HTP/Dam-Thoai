@@ -349,7 +349,11 @@ fun MyQrCodeScreen(
     val group = groups.firstOrNull { it.id == selectedChannelId } ?: groups.first()
 
     val pin = AppStartPrefs.getEventPin().ifBlank { event.pinCode }
-    val qrContent = ChannelQrLink.build(pin = pin, eventName = event.name, channelId = group.id, channelName = group.name, role = role)
+    // Ký vai trò bằng mã quản trị: người quét mới được máy chủ công nhận đúng vai trò này
+    val qrContent = ChannelQrLink.build(
+        pin = pin, eventName = event.name, channelId = group.id, channelName = group.name, role = role,
+        adminCode = com.example.damthoai.data.AppStartPrefs.getAdminCode(pin)
+    )
     val targetSeat = seatFor(role, group.id, group.name)
     val targetName = TeamChannels.channelsOf(targetSeat).joinToString(" + ") { TeamChannels.channelName(it, targetSeat.groupName) }
     val share = { platformUi.shareText(qrContent, "Chia sẻ mã QR kênh") }

@@ -140,6 +140,13 @@ object AppStartPrefs {
         groupName = prefs.getString(KEY_GROUP_NAME, TeamChannels.GENERAL_NAME)
     )
 
+    private const val KEY_SEAT_SIG = "seat_sig"
+
+    /** Chữ ký của vai trò hiện tại ("" = không có: vai trò mặc định hoặc chủ sự kiện). */
+    fun getSeatSig(): String = prefs.getString(KEY_SEAT_SIG, "")
+
+    fun setSeatSig(sig: String) = prefs.putString(KEY_SEAT_SIG, sig.trim())
+
     fun setSeat(seat: Seat) {
         prefs.putString(KEY_TEAM_ROLE, seat.role.wire)
         prefs.putString(KEY_GROUP_ID, seat.groupId)

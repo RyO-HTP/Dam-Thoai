@@ -127,6 +127,7 @@ Thiếu tài khoản thì server chỉ gửi STUN: cùng mạng vẫn gọi đư
   - Android: thêm `damthoai.signalingToken=<mã>` vào `~/.gradle/gradle.properties` rồi build lại.
   - iOS (CI): tạo secret `DAMTHOAI_SIGNALING_TOKEN` trong GitHub > Settings > Secrets and variables > Actions.
 - **Thứ tự bật mã:** (1) build và cài app mới có mã cho mọi máy → (2) đặt `SIGNALING_TOKEN` trên Render (cùng giá trị) → (3) khi không còn máy dùng app cũ, đặt thêm `REQUIRE_DEVICE_KEY=1`. Làm ngược thứ tự thì app cũ bị từ chối.
+- **Chống tự nâng vai trò:** mã QR vai trò được ký bằng mã quản trị (tham số `sig`). Máy chủ chỉ công nhận vai trò có chữ ký đúng, vai trò do chủ sự kiện đặt, hoặc "Thành viên · Kênh chung" (vào bằng PIN). Mặc định máy chủ chỉ ghi log vai trò chưa ký; đặt `REQUIRE_SEAT_SIG=1` để hạ người không có chữ ký về Kênh chung. Thứ tự bật: (1) mọi máy cài app mới → (2) chủ sự kiện **tạo lại mã QR** (QR cũ chưa có chữ ký) và mọi người quét lại → (3) đặt `REQUIRE_SEAT_SIG=1` trên Render.
 - Bị từ chối, app hiện thông báo "Máy chủ từ chối kết nối" kèm lý do.
 - Lưu ý: mã truy cập nằm trong file APK nên người có APK vẫn trích ra được. Mã này chặn người lạ dò địa chỉ máy chủ, không thay được việc chỉ phát APK cho người trong nhóm.
 - Kiểm tra tự động: `python -m unittest discover -s tests -v`

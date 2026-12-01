@@ -40,7 +40,9 @@ data class QrTokenPayload(
     @SerialName("uiMode") val uiMode: String, // "EASY_SINGLE_BUTTON" hoặc "PRO_MULTI_CHANNEL"
     @SerialName("exp") val exp: Long, // Thời điểm hết hạn (giây Unix)
     /** Vai trò phân tầng nhúng trong QR kênh: "ban" / "nhom" / "tv" (null = QR cũ, không kèm vai trò). */
-    @SerialName("teamRole") val teamRole: String? = null
+    @SerialName("teamRole") val teamRole: String? = null,
+    /** Chữ ký vai trò do chủ sự kiện ký (tham số "sig" của link QR); null = QR không ký. */
+    @SerialName("seatSig") val seatSig: String? = null
 ) {
     /** Chỗ ngồi (vai trò + nhóm) mà mã QR này cấp; null nếu QR không kèm vai trò. */
     fun seat(): Seat? = teamRole?.let { wire ->
@@ -55,15 +57,27 @@ data class QrTokenPayload(
 
 /** Tạo nội dung mã QR vào kênh: mỗi tổ hợp (kênh, vai trò) cho một mã khác nhau. */
 object ChannelQrLink {
-    fun build(pin: String, eventName: String, channelId: String, channelName: String, role: TeamRole): String {
+    /**
+     * @param adminCode mã quản trị của sự kiện: dùng để ký vai trò (tham số "sig"). Thiếu thì QR không ký
+     *        và máy chủ bật REQUIRE_SEAT_SIG sẽ hạ người quét về Thành viên · Kênh chung.
+     */
+    fun build(
+        pin: String,
+        eventName: String,
+        channelId: String,
+        channelName: String,
+        role: TeamRole,
+        adminCode: String = ""
+    ): String {
         fun enc(value: String) = percentEncode(value)
         val (chId, chName) = if (role == TeamRole.TRUONG_BAN) {
             TeamChannels.COMMAND_ID to TeamChannels.COMMAND_NAME
         } else {
             channelId to channelName
         }
+        val sig = if (adminCode.isBlank()) "" else "&sig=" + SeatSignature.sign(adminCode, pin, role.wire, chId)
         return "damthoai://join?pin=${enc(pin)}&name=${enc(eventName)}" +
-            "&channel=${enc(chId)}&cname=${enc(chName)}&role=${role.wire}"
+            "&channel=${enc(chId)}&cname=${enc(chName)}&role=${role.wire}$sig"
     }
 }
 
@@ -189,6 +203,7 @@ object QrTokenParser {
                     deptTitle = channelName ?: "Ban Điều Phối",
                     roleTitle = teamRole?.let { TeamRole.fromWire(it).title } ?: "Thành viên kênh",
                     teamRole = teamRole,
+                    seatSig = extractQueryParam(trimmed, "sig")?.trim()?.takeIf { it.isNotEmpty() },
                     userLevel = 2,
                     priority = 1,
                     primaryCh = 101L,

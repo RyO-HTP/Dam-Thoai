@@ -35,7 +35,7 @@ object QrJoin {
         }
         val seat = payload.seat()
         DamThoaiCallManager.getInstance()
-            .joinEvent(pin = pin, eventNameHint = nameHint, asOrganizer = false, seat = seat)
+            .joinEvent(pin = pin, eventNameHint = nameHint, asOrganizer = false, seat = seat, seatSig = payload.seatSig)
         seat?.let { AppToast.show("Đã vào ${it.groupName.ifBlank { "kênh" }} · ${it.role.title}") }
         return true
     }

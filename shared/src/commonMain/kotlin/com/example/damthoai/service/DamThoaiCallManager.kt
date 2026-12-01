@@ -281,7 +281,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         asOrganizer: Boolean = false,
         seat: Seat? = null,
         adminCode: String? = null,
-        restore: Boolean = false
+        restore: Boolean = false,
+        seatSig: String? = null
     ) {
         // Khôi phục quyền trên máy mới: báo server chuyển quyền chủ sự kiện sang máy này
         restoring = restore && asOrganizer
@@ -306,6 +307,11 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             asOrganizer -> Seat(TeamRole.TRUONG_BAN, TeamChannels.COMMAND_ID, TeamChannels.COMMAND_NAME)
             previousPin != pin -> Seat(TeamRole.THANH_VIEN, TeamChannels.GENERAL_ID, TeamChannels.GENERAL_NAME)
             else -> AppStartPrefs.getSeat()
+        }
+        // Chữ ký vai trò: theo mã QR; vai trò mặc định / chủ sự kiện không cần; vào lại bằng PIN thì giữ
+        when {
+            seat != null -> AppStartPrefs.setSeatSig(seatSig.orEmpty())
+            asOrganizer || previousPin != pin -> AppStartPrefs.setSeatSig("")
         }
         when {
             !eventNameHint.isNullOrBlank() -> AppStartPrefs.setEventName(eventNameHint.trim())
@@ -404,6 +410,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             restore = organizer && restoring,
             verifyEvent = !organizer && verifyingJoin,
             deviceKey = AppStartPrefs.getDeviceKey(),
+            seatSig = AppStartPrefs.getSeatSig().ifBlank { null },
             token = SignalingSecrets.TOKEN.ifBlank { null },
             // Chỉ gửi danh mục khi chủ sự kiện đã tự sửa (chưa sửa thì giữ bản đang có trên server)
             catalog = if (organizer) {
@@ -417,6 +424,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     /** Bị xoá khỏi sự kiện hoặc mất quyền chủ sự kiện: về vai trò thành viên Kênh chung. */
     private fun dropToMember() {
         AppStartPrefs.setOrganizer(false)
+        AppStartPrefs.setSeatSig("")
         applySeat(Seat(TeamRole.THANH_VIEN, TeamChannels.GENERAL_ID, TeamChannels.GENERAL_NAME))
     }
 
@@ -580,6 +588,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                 // Chủ sự kiện đổi vai trò/phòng ban của mình: chuyển kênh ngay và báo lại server
                 if (AppStartPrefs.isOrganizer()) return
                 val old = _seat.value
+                AppStartPrefs.setSeatSig(event.sig)
                 applySeat(event.seat)
                 signalingClient.updateRegistration(buildRegistration(AppStartPrefs.getUserId()))
                 if (old != event.seat) {
@@ -795,11 +804,30 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      * Đổi kênh khi đang giữ PTT: trả lượt kênh cũ, xin lượt kênh mới.
      */
     fun setTalkChannel(channelId: String) {
-        if (channelId !in TeamChannels.channelsOf(_seat.value)) return
+        if (channelId !in TeamChannels.channelsOf(_seat.value) || channelId in hiddenChannels) return
         if (_talkChannelId.value == channelId) return
         _talkChannelId.value = channelId
         applyPeerAudio()
         if (_isPttPressed.value) floor.switchChannel(channelId)
+    }
+
+    // Kênh người dùng đã bấm "Rời kênh" (ẩn khỏi danh sách): không được phát vào đó nữa
+    private var hiddenChannels: Set<String> = emptySet()
+
+    /**
+     * Người dùng rời/ẩn các kênh [hidden]. Nếu kênh đang phát bị rời: chuyển mic sang kênh còn lại;
+     * không còn kênh nào thì nhả mic (bấm PTT sẽ báo đã rời kênh thay vì phát vào kênh đã rời).
+     */
+    fun setHiddenChannels(hidden: Set<String>) {
+        hiddenChannels = hidden
+        val talk = _talkChannelId.value
+        if (talk !in hidden) return
+        val next = TeamChannels.channelsOf(_seat.value).firstOrNull { it !in hidden }
+        if (next != null) {
+            setTalkChannel(next)
+        } else if (_isPttPressed.value) {
+            floor.release()
+        }
     }
 
     /** Âm lượng nghe theo kênh (0 = tắt loa kênh đó). */
@@ -1110,6 +1138,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         _isPttPressed.value = isPressed
         when {
             // Bấm: xin lượt nói; mic chỉ mở khi server cho (hoặc không có server)
+            isPressed && !wasPressed && _talkChannelId.value in hiddenChannels ->
+                _floorNotices.tryEmit("Bạn đã rời kênh này. Quét lại mã QR hoặc nhập PIN để nói tiếp.")
             isPressed && !wasPressed -> floor.press(_talkChannelId.value)
             // Nhả (kể cả gọi lại khi kết thúc phiên): luôn tắt mic, trả lượt
             !isPressed -> floor.release()
