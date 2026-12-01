@@ -704,6 +704,42 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                 processEarlyOffers()
             }
 
+            is SignalingEvent.EmergencyReceived -> {
+                if (event.eventPin != AppStartPrefs.getEventPin() || event.fromId == AppStartPrefs.getUserId()) return
+                Log.w(TAG, "Nhận cảnh báo khẩn cấp ${event.alertId} từ ${event.fromName}")
+                receivedAlertId = event.alertId
+                EmergencyAlertManager.trigger(
+                    EmergencyAlert(
+                        id = event.alertId,
+                        fromName = event.fromName,
+                        fromRole = event.fromRole,
+                        startedAtMs = currentTimeMillis(),
+                        isDirectCall = event.isDirectCall
+                    )
+                )
+            }
+
+            is SignalingEvent.EmergencyCancelled -> {
+                if (event.alertId != receivedAlertId) return
+                receivedAlertId = null
+                if (EmergencyAlertManager.currentAlert.value?.id == event.alertId) EmergencyAlertManager.stop()
+                _floorNotices.tryEmit("Cảnh báo khẩn cấp đã kết thúc")
+            }
+
+            is SignalingEvent.EmergencySent -> {
+                if (event.alertId != outgoingAlertId) return
+                _floorNotices.tryEmit(
+                    when {
+                        event.reason.isNotBlank() -> {
+                            outgoingAlertId = null
+                            "Máy chủ từ chối: chỉ chủ sự kiện mới được phát cảnh báo khẩn cấp"
+                        }
+                        event.delivered.isEmpty() -> "Không ai nhận được cảnh báo (người được chọn đã offline)"
+                        else -> "Đã gửi cảnh báo khẩn cấp tới ${event.delivered.size} người"
+                    }
+                )
+            }
+
             is SignalingEvent.FloorGranted -> floor.onGranted(event.channelId)
             is SignalingEvent.FloorDenied -> floor.onDenied(event.channelId, event.holderId)
             is SignalingEvent.FloorState -> handleFloorState(event)
@@ -1093,6 +1129,31 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         EmergencyAlertManager.trigger(alert)
     }
 
+    // Cảnh báo khẩn cấp mình đang phát (để kết thúc) và cảnh báo mình vừa nhận (để biết khi nó kết thúc)
+    private var outgoingAlertId: String? = null
+    private var receivedAlertId: String? = null
+
+    /**
+     * CHỈ chủ sự kiện: phát cảnh báo khẩn cấp qua máy chủ tới [targetIds] (rỗng = cả sự kiện).
+     * Máy nhận rung, nháy đèn và hiện màn cảnh báo. Máy chủ kiểm tra lại quyền.
+     * @return false nếu máy này không phải chủ sự kiện hoặc chưa kết nối máy chủ.
+     */
+    fun sendEmergency(targetIds: Set<String>): Boolean {
+        if (!AppStartPrefs.isOrganizer()) return false
+        cancelEmergency()
+        val alertId = "alert_${currentTimeMillis()}_${AppStartPrefs.getUserId()}"
+        if (!signalingClient.sendEmergency(alertId, targetIds)) return false
+        outgoingAlertId = alertId
+        return true
+    }
+
+    /** Kết thúc cảnh báo khẩn cấp mình đang phát (máy nhận tắt rung/đèn). */
+    fun cancelEmergency() {
+        val alertId = outgoingAlertId ?: return
+        outgoingAlertId = null
+        signalingClient.sendEmergencyCancel(alertId)
+    }
+
     /** Âm lượng nghe tiếng đàm thoại (0..1), do thanh âm lượng của kênh đang nghe điều khiển. */
     fun setListeningVolume(volume: Float) {
         TeamChannels.channelsOf(_seat.value).forEach { channelVolumes[it] = volume.coerceIn(0f, 1f) }
@@ -1123,6 +1184,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      * Rời sự kiện: đóng cuộc gọi, ngắt signaling (danh sách thành viên của mọi người cập nhật ngay).
      */
     fun leaveEvent() {
+        cancelEmergency()
         endCall()
         PttController.setPttModeEnabled(true) // Trả lại chế độ PTT mặc định cho lần vào sau
         stopConnectionSupervisor()

@@ -56,6 +56,7 @@ events = {}             # event_pin -> {"event_name", "organizer_id", "admin_cod
 pending_seats = {}      # (event_pin, user_id) -> vai trò chủ sự kiện vừa đặt, chờ máy đó xác nhận
 banned = {}             # event_pin -> {user_id} bị chủ sự kiện xoá (không vào lại được)
 device_claims = {}      # user_id -> sha256(device_key) của máy đầu tiên dùng ID đó
+emergencies = {}        # alert_id -> {"from_id", "event_pin", "targets"} cảnh báo khẩn cấp đang phát
 
 # ----------------------------------------------------------------------------
 # BẢO MẬT (TV1)
@@ -673,6 +674,62 @@ async def handle_kick(websocket, user_id, data):
     await notify_user_list(pin)
 
 
+MAX_ALERT_ID_LEN = 64
+
+
+async def handle_emergency(websocket, user_id, data):
+    """Gói "emergency": CHỈ chủ sự kiện được phát cảnh báo khẩn cấp. Server gửi "emergency_alert"
+    tới những người được chọn (target_ids; bỏ trống = cả sự kiện) đang online cùng sự kiện,
+    rồi trả "emergency_sent" kèm danh sách người đã nhận cho chủ sự kiện."""
+    sender = client_profiles.get(user_id, {})
+    pin = sender.get("event_pin", "")
+    alert_id = str(data.get("alert_id") or "").strip()[:MAX_ALERT_ID_LEN]
+
+    if not sender.get("is_organizer") or not pin:
+        print(f"[{user_id}] bị từ chối phát khẩn cấp: không phải chủ sự kiện.")
+        return await safe_send(websocket, json.dumps({
+            "type": "emergency_sent", "alert_id": alert_id, "delivered": [], "reason": "not_organizer",
+        }))
+    if not alert_id:
+        return
+
+    raw_targets = data.get("target_ids")
+    wanted = {str(t) for t in raw_targets} if isinstance(raw_targets, list) and raw_targets else None
+    targets = [
+        m["user_id"] for m in members_of(pin)
+        if m["user_id"] != user_id and (wanted is None or m["user_id"] in wanted)
+    ]
+    emergencies[alert_id] = {"from_id": user_id, "event_pin": pin, "targets": targets}
+
+    payload = json.dumps({
+        "type": "emergency_alert",
+        "alert_id": alert_id,
+        "event_pin": pin,
+        "from_id": user_id,  # Server tự gắn người gửi: thiết bị không giả mạo được
+        "from_name": sender.get("display_name") or user_id,
+        "from_role": sender.get("role_title") or "Chủ sự kiện",
+        "is_direct_call": bool(data.get("is_direct_call", True)),
+    })
+    results = await asyncio.gather(*(safe_send(connected_clients[t], payload) for t in targets))
+    delivered = [t for t, ok in zip(targets, results) if ok]
+    print(f"[{user_id}] phát khẩn cấp {alert_id} trong sự kiện {pin} tới {delivered}.")
+    await safe_send(websocket, json.dumps({
+        "type": "emergency_sent", "alert_id": alert_id, "delivered": delivered, "reason": "",
+    }))
+
+
+async def handle_emergency_cancel(user_id, data):
+    """Gói "emergency_cancel": người đã phát cảnh báo kết thúc nó; máy nhận tắt rung/đèn."""
+    alert_id = str(data.get("alert_id") or "").strip()[:MAX_ALERT_ID_LEN]
+    info = emergencies.get(alert_id)
+    if info is None or info["from_id"] != user_id:
+        return
+    del emergencies[alert_id]
+    payload = json.dumps({"type": "emergency_cancelled", "alert_id": alert_id, "event_pin": info["event_pin"]})
+    targets = [connected_clients[t] for t in info["targets"] if t in connected_clients]
+    await asyncio.gather(*(safe_send(ws, payload) for ws in targets))
+
+
 async def handle_set_seat(websocket, user_id, data):
     """Gói "set_seat": CHỈ chủ sự kiện được đổi vai trò/phòng ban của người khác trong sự kiện.
     Server cập nhật hồ sơ, phát danh sách mới và báo máy đó (máy đó tự chuyển kênh)."""
@@ -747,6 +804,10 @@ async def signaling_handler(websocket):
                 await handle_set_seat(websocket, user_id, data)
             elif msg_type == "kick" and user_id:
                 await handle_kick(websocket, user_id, data)
+            elif msg_type == "emergency" and user_id:
+                await handle_emergency(websocket, user_id, data)
+            elif msg_type == "emergency_cancel" and user_id:
+                await handle_emergency_cancel(user_id, data)
     except websockets.exceptions.ConnectionClosed:
         print(f"[{user_id}] đã ngắt kết nối đột ngột.")
     finally:
@@ -756,6 +817,9 @@ async def signaling_handler(websocket):
             profile = client_profiles.pop(user_id, {})
             await notify_user_list(profile.get("event_pin", ""))
             await release_floors_of(user_id)  # Mất kết nối: nhả lượt nói cho người khác
+            # Cảnh báo của người vừa rời: máy nhận tự tắt sau 90 giây, chỉ cần quên trên server
+            for alert_id in [a for a, e in emergencies.items() if e["from_id"] == user_id]:
+                del emergencies[alert_id]
 
 
 # ----------------------------------------------------------------------------

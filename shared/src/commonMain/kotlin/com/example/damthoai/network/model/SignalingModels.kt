@@ -52,7 +52,36 @@ object SignalingType {
     const val ORGANIZER_DENIED = "organizer_denied"
     /** Server báo: mã PIN vừa nhập/quét không thuộc sự kiện nào (nhập sai / nhập đại). */
     const val EVENT_NOT_FOUND = "event_not_found"
+
+    /** Chủ sự kiện phát cảnh báo khẩn cấp tới [EmergencyMessage.targetIds] (rỗng = cả sự kiện). */
+    const val EMERGENCY = "emergency"
+    /** Server trả cho chủ sự kiện: những ai đã nhận cảnh báo. */
+    const val EMERGENCY_SENT = "emergency_sent"
+    /** Server báo cho máy nhận: có cảnh báo khẩn cấp (rung, nháy đèn, màn cảnh báo). */
+    const val EMERGENCY_ALERT = "emergency_alert"
+    /** Chủ sự kiện kết thúc cảnh báo đã phát. */
+    const val EMERGENCY_CANCEL = "emergency_cancel"
+    /** Server báo cho máy nhận: cảnh báo đã kết thúc, tắt rung/đèn. */
+    const val EMERGENCY_CANCELLED = "emergency_cancelled"
 }
+
+/**
+ * Gói tin cảnh báo khẩn cấp, dùng chung cho 5 loại emergency_*.
+ * Server tự gắn [fromId], [fromName], [fromRole] theo hồ sơ người gửi (không giả mạo được).
+ */
+@Serializable
+data class EmergencyMessage(
+    @SerialName("type") val type: String,
+    @SerialName("alert_id") val alertId: String = "",
+    @SerialName("target_ids") val targetIds: List<String>? = null,
+    @SerialName("event_pin") val eventPin: String? = null,
+    @SerialName("from_id") val fromId: String? = null,
+    @SerialName("from_name") val fromName: String? = null,
+    @SerialName("from_role") val fromRole: String? = null,
+    @SerialName("is_direct_call") val isDirectCall: Boolean = true,
+    @SerialName("delivered") val delivered: List<String>? = null,
+    @SerialName("reason") val reason: String? = null
+)
 
 /**
  * Gói tin giành lượt nói, dùng chung cho cả 5 loại floor_*.

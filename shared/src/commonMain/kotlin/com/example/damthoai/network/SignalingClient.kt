@@ -94,6 +94,19 @@ sealed class SignalingEvent {
     data class EventNotFound(val eventPin: String) : SignalingEvent()
     /** Danh mục phòng ban chủ sự kiện đã lưu trên server cho sự kiện [eventPin]. */
     data class CatalogReceived(val eventPin: String, val catalog: List<CatalogEntry>) : SignalingEvent()
+    /** Chủ sự kiện ([fromName]) phát cảnh báo khẩn cấp tới máy này. */
+    data class EmergencyReceived(
+        val alertId: String,
+        val eventPin: String,
+        val fromId: String,
+        val fromName: String,
+        val fromRole: String,
+        val isDirectCall: Boolean
+    ) : SignalingEvent()
+    /** Cảnh báo [alertId] đã được người phát kết thúc. */
+    data class EmergencyCancelled(val alertId: String) : SignalingEvent()
+    /** Server xác nhận cảnh báo mình phát: [delivered] là những người đã nhận; [reason] khác rỗng = bị từ chối. */
+    data class EmergencySent(val alertId: String, val delivered: List<String>, val reason: String) : SignalingEvent()
 }
 
 /**
@@ -363,6 +376,27 @@ class SignalingClient(
                     _events.emit(SignalingEvent.SetSeatDenied(msg.targetId))
                 }
 
+                SignalingType.EMERGENCY_ALERT,
+                SignalingType.EMERGENCY_CANCELLED,
+                SignalingType.EMERGENCY_SENT -> {
+                    val msg = json.decodeFromString(EmergencyMessage.serializer(), jsonStr)
+                    if (msg.alertId.isBlank()) return
+                    _events.emit(
+                        when (baseMsg.type) {
+                            SignalingType.EMERGENCY_ALERT -> SignalingEvent.EmergencyReceived(
+                                alertId = msg.alertId,
+                                eventPin = msg.eventPin.orEmpty(),
+                                fromId = msg.fromId.orEmpty(),
+                                fromName = msg.fromName?.takeIf { it.isNotBlank() } ?: "Chủ sự kiện",
+                                fromRole = msg.fromRole?.takeIf { it.isNotBlank() } ?: "Chủ sự kiện",
+                                isDirectCall = msg.isDirectCall
+                            )
+                            SignalingType.EMERGENCY_CANCELLED -> SignalingEvent.EmergencyCancelled(msg.alertId)
+                            else -> SignalingEvent.EmergencySent(msg.alertId, msg.delivered.orEmpty(), msg.reason.orEmpty())
+                        }
+                    )
+                }
+
                 else -> {
                     Log.w(TAG, "Loại gói tin không xác định: ${baseMsg.type}")
                 }
@@ -475,6 +509,22 @@ class SignalingClient(
     /** Chủ sự kiện xoá [targetId] khỏi sự kiện (server kiểm tra quyền, báo máy đó và chặn vào lại). */
     fun sendKick(targetId: String): Boolean = sendMessage(
         json.encodeToString(NoticeMessage.serializer(), NoticeMessage(type = SignalingType.KICK, targetId = targetId))
+    )
+
+    /** Chủ sự kiện phát cảnh báo khẩn cấp [alertId] tới [targetIds] (rỗng = cả sự kiện). */
+    fun sendEmergency(alertId: String, targetIds: Collection<String>): Boolean = sendMessage(
+        json.encodeToString(
+            EmergencyMessage.serializer(),
+            EmergencyMessage(type = SignalingType.EMERGENCY, alertId = alertId, targetIds = targetIds.toList())
+        )
+    )
+
+    /** Kết thúc cảnh báo [alertId] mình đã phát (máy nhận tắt rung/đèn). */
+    fun sendEmergencyCancel(alertId: String): Boolean = sendMessage(
+        json.encodeToString(
+            EmergencyMessage.serializer(),
+            EmergencyMessage(type = SignalingType.EMERGENCY_CANCEL, alertId = alertId)
+        )
     )
 
     /**

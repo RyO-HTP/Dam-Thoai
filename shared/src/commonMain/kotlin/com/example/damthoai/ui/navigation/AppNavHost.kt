@@ -309,9 +309,14 @@ fun AppNavHost(
                 EmergencyCallSelectScreen(
                     onBack = { navController.popBackStack() },
                     onCall = { selectedIds ->
-                        selectedEmergencyMemberIds = selectedIds
-                        activeEmergencyAlert = null
-                        navController.navigate(AppRoute.EmergencyActiveCall.route)
+                        // Gửi qua máy chủ: máy được chọn rung, nháy đèn và hiện màn cảnh báo
+                        if (callManager.sendEmergency(selectedIds)) {
+                            selectedEmergencyMemberIds = selectedIds
+                            activeEmergencyAlert = null
+                            navController.navigate(AppRoute.EmergencyActiveCall.route)
+                        } else {
+                            AppToast.show("Chưa kết nối máy chủ, không phát được cảnh báo khẩn cấp.")
+                        }
                     },
                     recipients = onlineMembers
                         .filter { it.userId != myUserId }
@@ -339,6 +344,8 @@ fun AppNavHost(
         composable(AppRoute.EmergencyActiveCall.route) {
             EmergencyActiveCallScreen(
                 onEndCall = {
+                    // Mình là người phát: báo các máy đã nhận tắt cảnh báo (người nhận thì không làm gì)
+                    callManager.cancelEmergency()
                     selectedEmergencyMemberIds = null
                     activeEmergencyAlert = null
                     navController.popBackStack()
@@ -483,9 +490,13 @@ fun AppNavHost(
                 // Danh mục phòng ban của chủ sự kiện để chuyển người sang phòng ban khác
                 groups = channelUiState.catalog,
                 onEmergencyCall = if (AppStartPrefs.isOrganizer()) { memberId ->
-                    selectedEmergencyMemberIds = setOf(memberId)
-                    activeEmergencyAlert = null
-                    navController.navigate(AppRoute.EmergencyActiveCall.route)
+                    if (callManager.sendEmergency(setOf(memberId))) {
+                        selectedEmergencyMemberIds = setOf(memberId)
+                        activeEmergencyAlert = null
+                        navController.navigate(AppRoute.EmergencyActiveCall.route)
+                    } else {
+                        AppToast.show("Chưa kết nối máy chủ, không phát được cảnh báo khẩn cấp.")
+                    }
                 } else null
             )
         }

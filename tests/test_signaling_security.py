@@ -27,10 +27,12 @@ KEY_A = "may-that-cua-A-0123456789"
 KEY_THIEF = "may-ke-gian-9876543210"
 
 
-class SignalingSecurityTest(unittest.IsolatedAsyncioTestCase):
+class ServerTestBase(unittest.IsolatedAsyncioTestCase):
+    """Mở máy chủ thật trên cổng ngẫu nhiên; các file test khác kế thừa lớp này."""
+
     async def asyncSetUp(self):
         for d in (srv.connected_clients, srv.client_profiles, srv.events, srv.pending_seats,
-                  srv.banned, srv.device_claims, srv.floors):
+                  srv.banned, srv.device_claims, srv.floors, srv.emergencies):
             d.clear()
         for name in ("SIGNALING_TOKEN", "REQUIRE_DEVICE_KEY"):
             os.environ.pop(name, None)
@@ -78,6 +80,8 @@ class SignalingSecurityTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(ws.recv(), timeout=2)
         self.assertEqual(ctx.exception.rcvd.code, code)
 
+
+class SignalingSecurityTest(ServerTestBase):
     # ------------------------------------------------------------ mã truy cập
 
     async def test_open_mode_without_token(self):
