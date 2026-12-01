@@ -71,6 +71,7 @@ App tự tìm máy chủ theo thứ tự:
    ```
    Dùng được cả Wi-Fi lẫn 4G. Để trống dòng này nếu chỉ muốn dùng máy chủ trong mạng LAN.
 3. Máy chủ trong cùng mạng Wi-Fi, tìm bằng mDNS hoặc quét cổng 8765.
+4. Không tìm thấy máy chủ nào: điện thoại Android của **chủ sự kiện** tự làm máy chủ (xem mục 4).
 
 ## 2. Chạy máy chủ Signaling
 
@@ -138,6 +139,43 @@ Thiếu tài khoản thì server chỉ gửi STUN: cùng mạng vẫn gọi đư
 2. Máy 1: tạo sự kiện mới, đặt tên kênh. App hiện **mã PIN** và **mã QR**.
 3. Máy 2: quét QR hoặc nhập PIN để vào cùng sự kiện, chọn cùng kênh.
 4. Bấm giữ nút nói trên một máy, máy kia sẽ nghe thấy. Mỗi kênh chỉ một người nói một lúc.
+
+## 4. Không có Internet: điện thoại chủ sự kiện làm máy chủ
+
+Khi không có Internet và trong mạng không có máy chủ nào, điện thoại Android của **chủ sự kiện** tự chạy máy chủ ngay trong app (cổng 8765, tự phát mDNS). Các máy khác vào cùng hotspot/Wi-Fi sẽ tự tìm thấy, không cần laptop.
+
+**Cách dùng**
+
+1. Máy chủ sự kiện (Android) bật **hotspot** (hoặc mọi máy vào chung một Wi-Fi, kể cả Wi-Fi không có Internet).
+2. Các máy còn lại vào hotspot đó.
+3. Chủ sự kiện mở app, vào sự kiện. Sau một lúc tìm máy chủ, màn **Kết nối** hiện "Máy này đang làm máy chủ · Không có Internet · N người đang kết nối".
+4. Các máy khác nhập PIN / quét QR như bình thường.
+5. Khi có Internet trở lại (Render dùng được), máy chủ trên điện thoại tự tắt sau khoảng 1 phút (phải thấy Render sống 2 lần kiểm tra liên tiếp, cách nhau 30 giây) và mọi máy tự chuyển sang Render.
+
+> **Cảnh báo — Wi-Fi chung KHÔNG có Internet:** chủ sự kiện phải **tắt dữ liệu di động** (hoặc tắt công tắc **Internet** trong màn **Kết nối**). Nếu không, điện thoại chủ sự kiện vẫn vào được Render qua 4G nên không tự làm máy chủ, còn các máy khác chỉ có Wi-Fi không Internet thì không tới được Render: sự kiện bị tách đôi, mọi người không thấy nhau.
+
+**Điều kiện và giới hạn**
+
+- Chỉ điện thoại **Android** của **chủ sự kiện** làm máy chủ; iOS và thành viên không làm máy chủ.
+- Công tắc **Mạng nội bộ** trong màn Kết nối phải bật. Nếu đang dùng **Máy chủ riêng** (bản thử) thì không tự làm máy chủ.
+- Chủ sự kiện thoát app hoặc tắt máy là mọi người mất kết nối. App chạy dịch vụ nền nên tắt màn hình vẫn giữ được máy chủ.
+- Mỗi điện thoại chỉ phục vụ **một sự kiện** (sự kiện của chủ). Dữ liệu chỉ nằm trong bộ nhớ.
+- Âm thanh đi thẳng giữa các máy trong mạng nội bộ (không cần STUN/TURN).
+- Nếu trong mạng có laptop chạy `signaling_server.py`, các máy ưu tiên dùng laptop.
+- Mỗi mạng chỉ nên có một sự kiện không có Internet. Các máy chỉ nhận điện thoại làm máy chủ cho đúng mã sự kiện của mình (qua mDNS), nhưng quét cổng khi mDNS bị chặn thì không phân biệt được sự kiện.
+
+**Kiểm tra trên 2 máy Android** (không SIM data, không Wi-Fi có Internet; máy A là chủ sự kiện bật hotspot, máy B vào hotspot). Ghi kết quả vào cột cuối:
+
+| # | Bước | Mong đợi | Kết quả |
+|---|---|---|---|
+| 1 | A tạo/vào sự kiện | ≤ 20 giây màn Kết nối của A hiện "Máy này đang làm máy chủ" | chưa thử |
+| 2 | B nhập PIN | B vào được; A thấy "2 người đang kết nối" (tính cả A); hai bên thấy nhau | chưa thử |
+| 3 | Giữ PTT hai chiều | Hai bên nghe tiếng | chưa thử |
+| 4 | A gọi khẩn cấp B | B rung, trả lời, nói được qua kênh SOS | chưa thử |
+| 5 | A tắt màn hình 2 phút | B vẫn nói/nghe được | chưa thử |
+| 6 | A bật dữ liệu di động | ≤ 90 giây cả A và B chuyển sang `wss://...onrender.com` | chưa thử |
+| 7 | Lặp 1–3 khi B phát hotspot, A vào hotspot | Như 1–3 | chưa thử |
+| 8 | A thoát hẳn app rồi mở lại | A làm máy chủ lại, B tự nối lại | chưa thử |
 
 ## Lỗi thường gặp
 

@@ -2,6 +2,11 @@ package com.example.damthoai
 
 import com.example.damthoai.network.AndroidLanProbe
 import com.example.damthoai.network.ServerLocator
+import com.example.damthoai.platform.DiscoveredServer
+import com.example.damthoai.platform.LanProbe
+import com.example.damthoai.platform.ServerDiscovery
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,5 +95,109 @@ class ServerLocatorTest {
         val targets = AndroidLanProbe.lanScanTargets()
         assertTrue(targets.none { it.startsWith("127.") })
         assertTrue(targets.all { it.split('.').size == 4 })
+    }
+
+    @Test
+    fun boQuaMayChuCuaChinhMinhTrenMdns() {
+        // mDNS thấy dịch vụ do chính máy này quảng bá (đang làm máy chủ) → phải bỏ qua
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> =
+                flowOf(DiscoveredServer("BoDamPhone-X", "192.168.43.1", 8765))
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking {
+            ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, excludeHosts = setOf("192.168.43.1"))
+        }
+        assertNull(found)
+    }
+
+    @Test
+    fun ungVienLaChinhMinhThiBoQua() {
+        // Địa chỉ "lần trước" trùng IP của chính máy (đang làm máy chủ) → không nhận là máy chủ khác
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf()
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = true
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking {
+            ServerLocator(mdns, lan).locate(
+                listOf("ws://192.168.43.1:8765"), searchLan = false, excludeHosts = setOf("192.168.43.1")
+            )
+        }
+        assertNull(found)
+    }
+
+    @Test
+    fun timTrenMdnsChiNhanMayDuocChapNhanVaConSong() {
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf(
+                DiscoveredServer("BoDamPhone-Me", "192.168.43.1", 8765),   // bị loại
+                DiscoveredServer("BoDamServer", "192.168.43.30", 8765),    // được nhận nhưng không sống
+                DiscoveredServer("BoDamServer", "192.168.43.20", 8765)     // được nhận và sống
+            )
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = host != "192.168.43.30"
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking {
+            ServerLocator(mdns, lan).findOnMdns { it.name != "BoDamPhone-Me" }
+        }
+        assertEquals("ws://192.168.43.20:8765", found)
+    }
+    @Test
+    fun timTrongLanBoQuaDienThoaiCuaSuKienKhac() {
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf(
+                DiscoveredServer("BoDamPhone-Galaxy", "192.168.43.50", 8765, pin = "999999"), // sự kiện khác
+                DiscoveredServer("BoDamPhone-Cu", "192.168.43.51", 8765),                    // không có pin
+                DiscoveredServer("BoDamPhone-Pixel", "192.168.43.52", 8765, pin = "123456")  // đúng sự kiện
+            )
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking { ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, eventPin = "123456") }
+        assertEquals("ws://192.168.43.52:8765", found)
+    }
+
+    @Test
+    fun timTrongLanVanNhanMayChuLaptop() {
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf(
+                DiscoveredServer("BoDamPhone-Galaxy", "192.168.43.50", 8765, pin = "999999"),
+                DiscoveredServer("BoDamServer", "192.168.43.20", 8765)
+            )
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking { ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, eventPin = "123456") }
+        assertEquals("ws://192.168.43.20:8765", found)
+    }
+
+    @Test
+    fun locMayChuTheoSuKien() {
+        assertTrue(ServerLocator.servesEvent(DiscoveredServer("BoDamServer", "192.168.43.20", 8765), "123456"))
+        assertTrue(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765, "123456"), "123456"))
+        assertFalse(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765, "999999"), "123456"))
+        assertFalse(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765), "123456"))
     }
 }

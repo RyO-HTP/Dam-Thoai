@@ -15,6 +15,8 @@ import com.example.damthoai.hardware.diagnostics.FieldTestLogger
 import com.example.damthoai.hardware.emergency.AndroidEmergencyOutputs
 import com.example.damthoai.hardware.emergency.EmergencyAlertManager
 import com.example.damthoai.network.AndroidLanProbe
+import com.example.damthoai.host.AndroidLocalServerHost
+import com.example.damthoai.network.MdnsAdvertiser
 import com.example.damthoai.network.MdnsDiscoveryManager
 import com.example.damthoai.network.NetworkChangeReceiver
 import com.example.damthoai.service.DamThoaiCallManager
@@ -46,6 +48,7 @@ object AndroidPlatform {
         AndroidAudioRouteGuard.start(appContext)
 
         val webRTCClient = WebRTCClient(appContext)
+        val advertiser = MdnsAdvertiser(appContext)
         PlatformServices.install(
             PlatformServices(
                 rtc = webRTCClient,
@@ -56,6 +59,11 @@ object AndroidPlatform {
                 cloudSignalingUrl = BuildConfig.CLOUD_SIGNALING_URL,
                 supportsVolumeKeyPtt = true,
                 allowCustomServer = BuildConfig.DEBUG,
+                localServerHost = AndroidLocalServerHost(
+                    advertise = { port, pin -> advertiser.register(port, pin) },
+                    unadvertise = { advertiser.unregister() },
+                    advertisedNameProvider = { advertiser.advertisedName },
+                ),
                 pttTones = object : com.example.damthoai.platform.PttTones {
                     override fun playTalkPermit() = com.example.damthoai.hardware.RogerBeepPlayer.playTalkPermit()
                 },

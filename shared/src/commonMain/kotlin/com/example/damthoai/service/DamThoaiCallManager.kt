@@ -12,6 +12,7 @@ import com.example.damthoai.hardware.audio.AudioRoute
 import com.example.damthoai.hardware.audio.AudioRouteGuard
 import com.example.damthoai.hardware.emergency.EmergencyAlert
 import com.example.damthoai.hardware.emergency.EmergencyAlertManager
+import com.example.damthoai.host.HostedEvent
 import com.example.damthoai.network.ServerLocator
 import com.example.damthoai.network.SignalingClient
 import com.example.damthoai.network.SignalingConnectionState
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -223,6 +225,12 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
     // Trạng thái kết nối máy chủ hiển thị cho người dùng
     private val _serverStatus = MutableStateFlow<ServerStatus>(ServerStatus.Idle)
     val serverStatus: StateFlow<ServerStatus> = _serverStatus.asStateFlow()
+
+    // Máy này tự làm máy chủ khi không có máy chủ nào (chỉ chủ sự kiện, chỉ Android)
+    private val localServerHost = platform.localServerHost
+    val hostingLocally: StateFlow<Boolean> = localServerHost?.running ?: MutableStateFlow(false)
+    /** Số máy đang kết nối vào máy chủ trên máy này (tính cả chính máy chủ sự kiện). */
+    val hostedClients: StateFlow<Int> = localServerHost?.clients ?: MutableStateFlow(0)
     private var recallJob: Job? = null
 
     // Quản lý lắng nghe chuyển mạng (Seamless Handover)
@@ -333,8 +341,18 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
             _onlineUsers.value = emptyList()
         }
         applySeat(newSeat)
-        // Gửi lại hồ sơ (kèm vai trò mới): server phát danh sách mới cho cả sự kiện
-        autoDiscoverAndConnect(AppStartPrefs.getUserId())
+        // Gửi lại hồ sơ (kèm vai trò mới): server phát danh sách mới cho cả sự kiện.
+        // Máy này đang làm máy chủ cho sự kiện cũ: tắt TRƯỚC khi gửi hồ sơ mã mới, kẻo máy chủ cũ từ chối nhầm;
+        // bộ giám sát sẽ bật lại máy chủ cho sự kiện mới nếu cần.
+        val oldHost = localServerHost?.takeIf { previousPin != pin && it.running.value }
+        if (oldHost != null) {
+            scope.launch {
+                oldHost.stop()
+                autoDiscoverAndConnect(AppStartPrefs.getUserId())
+            }
+        } else {
+            autoDiscoverAndConnect(AppStartPrefs.getUserId())
+        }
     }
 
     /**
@@ -484,7 +502,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
      *  1. Đang kết nối: chờ tới khi rớt. Rớt ngắn (≤ [RECONNECT_GRACE_MS]) thì để
      *     SignalingClient tự nối lại cùng địa chỉ.
      *  2. Không nối lại được: dùng [ServerLocator] tìm máy chủ theo [serverCandidates], rồi kết nối.
-     *  3. Không tìm thấy: báo [ServerStatus.NotFound], chờ giãn dần (5s → 30s) rồi tìm lại.
+     *  3. Không tìm thấy: nếu là chủ sự kiện thì tự làm máy chủ ([HostingPolicy]) và kết nối vào chính mình.
+     *  4. Vẫn không được: báo [ServerStatus.NotFound], chờ giãn dần (5s → 30s) rồi tìm lại.
      *
      * @param searchNow bỏ qua bước 1 (VD người dùng vừa đổi địa chỉ máy chủ, hoặc vừa đổi mạng).
      */
@@ -507,9 +526,15 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
 
                 _serverStatus.value = ServerStatus.Searching
                 val plan = serverPlan()
+                // Loại IP của chính máy: khi đang làm máy chủ, mDNS sẽ thấy dịch vụ máy này quảng bá
                 val url = if (plan.candidates.isEmpty() && !plan.searchLan) null
-                else serverLocator.locate(plan.candidates, plan.searchLan)
+                // Chỉ nhận điện thoại làm máy chủ cho đúng sự kiện của mình (mỗi điện thoại chỉ phục vụ một mã)
+                else serverLocator.locate(
+                    plan.candidates, plan.searchLan,
+                    excludeHosts = ownLanIps(), eventPin = AppStartPrefs.getEventPin()
+                )
                 if (url != null && connectTo(url)) continue
+                if (startHostingIfNeeded(searchFoundNothing = url == null) && connectTo(HostingPolicy.LOCAL_URL)) continue
 
                 // Không tới được máy chủ được phép: rời máy chủ cũ (VD vừa nhập máy chủ riêng, hoặc tắt
                 // Internet) thay vì lặng lẽ ở lại đó khiến người dùng tưởng đã đổi máy chủ
@@ -526,12 +551,17 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         }
     }
 
-    /** Đang kết nối: báo trạng thái, giữ máy chủ đám mây không ngủ, và chờ tới khi kết nối rớt. */
+    /**
+     * Đang kết nối: báo trạng thái, giữ máy chủ đám mây không ngủ, và chờ tới khi kết nối rớt.
+     * Nếu đang dùng máy chủ trên chính máy này: định kỳ xem có nên nhường cho Render / máy chủ LAN khác.
+     */
     private suspend fun stayConnectedUntilDropped() = coroutineScope {
         val connectedUrl = signalingClient.currentServerUrl().orEmpty()
         _serverStatus.value = ServerStatus.Connected(connectedUrl)
         // Render free ngủ khi không có lưu lượng HTTP: gọi /healthz định kỳ trong lúc đang dùng
-        val keepAlive = if (!ServerLocator.isLanUrl(connectedUrl)) launch(Dispatchers.IO) {
+        val keepAlive = if (connectedUrl == HostingPolicy.LOCAL_URL) launch {
+            watchForBetterServer()
+        } else if (!ServerLocator.isLanUrl(connectedUrl)) launch(Dispatchers.IO) {
             while (true) {
                 delay(CLOUD_KEEPALIVE_MS)
                 ServerLocator.isServerAlive(connectedUrl, platform.lanProbe)
@@ -550,13 +580,112 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         }
         val ok = awaitRegistered(CONNECT_TIMEOUT_MS)
         if (ok) {
-            AppStartPrefs.setLastServerUrl(url)
+            // Máy chủ trên chính máy này không phải "máy chủ tìm được lần trước"
+            // (kể cả IP của máy này: 127.0.0.1 / ownLanIps)
+            if (!HostingPolicy.isOwnServerUrl(url, ownLanIps())) {
+                AppStartPrefs.setLastServerUrl(url)
+                // Đã sang máy chủ khác mà máy này vẫn làm máy chủ: tắt, kẻo các máy khác ở lại đó, tách đôi sự kiện
+                localServerHost?.takeIf { it.running.value }?.stop()
+            }
         } else {
             // Không để SignalingClient tự thử lại mãi một địa chỉ hỏng; bộ giám sát sẽ tìm lại
             signalingClient.disconnect()
         }
         return ok
     }
+
+    /** IPv4 nội bộ của chính máy (đọc card mạng: chạy ngoài luồng chính). */
+    private suspend fun ownLanIps(): Set<String> = withContext(Dispatchers.IO) { platform.lanProbe.ownLanIps() }
+
+    /**
+     * Không tìm thấy máy chủ nào: chủ sự kiện tự bật máy chủ trên máy này (nếu được phép).
+     * @return true nếu máy chủ trên máy này đang chạy.
+     */
+    private suspend fun startHostingIfNeeded(searchFoundNothing: Boolean): Boolean {
+        val host = localServerHost ?: return false
+        val allowed = hostingAllowedNow()
+        // Không còn được phép (tắt "Mạng nội bộ", không còn là chủ sự kiện, nhập máy chủ riêng): tắt máy chủ
+        // đang chạy, kẻo bỏ lại máy chủ mồ côi giữ các máy khác ở đó
+        if (HostingPolicy.shouldStopDisallowedHost(host.running.value, allowed)) {
+            Log.w(TAG, "Không còn được làm máy chủ: tắt máy chủ trên máy này")
+            host.stop()
+        }
+        if (!allowed || !searchFoundNothing) return false
+        val pin = AppStartPrefs.getEventPin()
+        if (HostingPolicy.needsRestartForPin(host.running.value, host.hostedPin, pin)) {
+            // Đổi mã sự kiện lúc máy chủ đang bật: máy chủ cũ chỉ nhận mã cũ, bật lại cho mã mới
+            Log.w(TAG, "Máy chủ đang phục vụ mã ${host.hostedPin}, sự kiện hiện tại là $pin: bật lại")
+            host.stop()
+        }
+        if (host.running.value) return true // Đang chạy (VD chỉ socket của mình rớt): không bật lại, giữ khách
+        if (pin.isBlank()) return false
+        val event = HostedEvent(
+            pin = pin,
+            adminCode = AppStartPrefs.getAdminCode(pin),
+            eventName = AppStartPrefs.getEventName(),
+            catalog = AppStartPrefs.getCatalog(pin)?.map { CatalogEntry(it.id, it.name) }
+        )
+        Log.w(TAG, "Không có máy chủ nào: máy này tự làm máy chủ cho sự kiện $pin")
+        if (!host.start(event)) return false
+        // Đổi PIN đúng lúc máy chủ đang khởi động (joinEvent chưa thấy máy chủ chạy nên không tắt): tắt ngay,
+        // vòng giám sát sau sẽ bật lại cho mã mới, kẻo chủ sự kiện kẹt trong sự kiện trống
+        if (HostingPolicy.needsRestartForPin(host.running.value, host.hostedPin, AppStartPrefs.getEventPin())) {
+            Log.w(TAG, "Mã sự kiện đổi trong lúc bật máy chủ: tắt để bật lại cho mã mới")
+            host.stop()
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Đang làm máy chủ: mỗi [HostingPolicy.YIELD_CHECK_MS] xem Render đã sống lại hoặc có máy chủ khác trong
+     * LAN chưa. Có thì tắt máy chủ trên máy này; kết nối của mọi máy rớt và bộ giám sát tự tìm lại (Render trước).
+     */
+    private suspend fun watchForBetterServer() {
+        val host = localServerHost ?: return
+        var cloudStreak = 0
+        while (true) {
+            // Máy chủ đang phục vụ mã cũ (đổi PIN lúc đang bật): tắt, kết nối rớt và bộ giám sát bật lại cho mã mới
+            if (HostingPolicy.needsRestartForPin(host.running.value, host.hostedPin, AppStartPrefs.getEventPin())) {
+                Log.w(TAG, "Máy chủ đang phục vụ mã ${host.hostedPin}, sự kiện đã đổi: tắt để bật lại")
+                host.stop()
+                return
+            }
+            delay(HostingPolicy.YIELD_CHECK_MS)
+            if (!hostingAllowedNow()) {
+                Log.w(TAG, "Không còn được làm máy chủ: tắt máy chủ trên máy này")
+                host.stop()
+                return
+            }
+            val cloudUrl = platform.cloudSignalingUrl
+            val cloudUp = AppStartPrefs.isInternetEnabled() && cloudUrl.isNotBlank() &&
+                ServerLocator.isServerAlive(cloudUrl, platform.lanProbe)
+            // Render phải sống 2 lần kiểm tra liên tiếp mới nhường: mạng 4G chập chờn thì không nhường qua lại,
+            // bỏ các máy khác mắc kẹt khi máy chủ trên máy này tắt
+            cloudStreak = HostingPolicy.nextCloudStreak(cloudStreak, cloudUp)
+            val cloudAlive = HostingPolicy.shouldYieldToCloud(cloudStreak)
+            // Chỉ mDNS (không quét cổng mỗi 30 giây). Bắt buộc loại chính máy mình (tên, IP, IPv6/loopback)
+            // kẻo "nhường cho chính nó", và bỏ điện thoại của sự kiện khác kẻo hai chủ sự kiện nhường qua lại
+            val otherLanServer = !cloudUp && AppStartPrefs.isLocalNetworkEnabled() && run {
+                val ownIps = ownLanIps()
+                val ourPin = AppStartPrefs.getEventPin()
+                serverLocator.findOnMdns { HostingPolicy.isBetterLanServer(it, host.advertisedName, ownIps, ourPin) } != null
+            }
+            if (HostingPolicy.shouldStopHosting(AppStartPrefs.isOrganizer(), cloudAlive, otherLanServer)) {
+                Log.w(TAG, "Nhường máy chủ (Render sống: $cloudAlive, máy chủ LAN khác: $otherLanServer)")
+                host.stop()
+                return
+            }
+        }
+    }
+
+    /** Máy này hiện có được làm máy chủ không (theo [HostingPolicy.hostingAllowed]). */
+    private fun hostingAllowedNow(): Boolean = HostingPolicy.hostingAllowed(
+        isOrganizer = AppStartPrefs.isOrganizer(),
+        hasManualServer = manualServerUrl().isNotBlank(),
+        lanEnabled = AppStartPrefs.isLocalNetworkEnabled(),
+        canHost = localServerHost != null
+    )
 
     private fun isRegistered() =
         signalingClient.connectionState.value is SignalingConnectionState.Registered
@@ -655,6 +784,8 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
                     return
                 }
                 dropToMember()
+                // Không còn là chủ sự kiện thì không được làm máy chủ cho sự kiện
+                localServerHost?.let { scope.launch { it.stop() } }
                 signalingClient.updateRegistration(buildRegistration(AppStartPrefs.getUserId()))
                 _floorNotices.tryEmit(
                     if (event.reason == "revoked") {
@@ -1354,6 +1485,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         PttController.setPttModeEnabled(true) // Trả lại chế độ PTT mặc định cho lần vào sau
         stopConnectionSupervisor()
         signalingClient.disconnect()
+        localServerHost?.let { scope.launch { it.stop() } }
         _onlineMembers.value = emptyList()
         _onlineUsers.value = emptyList()
         AppStartPrefs.setHasJoinedEvent(false)
@@ -1366,6 +1498,7 @@ class DamThoaiCallManager private constructor(private val platform: PlatformServ
         endCall()
         stopConnectionSupervisor()
         signalingClient.disconnect()
+        localServerHost?.let { scope.launch { it.stop() } }
         platform.discovery.stopDiscovery()
     }
 

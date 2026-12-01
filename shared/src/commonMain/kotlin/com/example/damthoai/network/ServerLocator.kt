@@ -1,5 +1,6 @@
 package com.example.damthoai.network
 
+import com.example.damthoai.platform.DiscoveredServer
 import com.example.damthoai.platform.LanProbe
 import com.example.damthoai.platform.ServerDiscovery
 import com.example.damthoai.util.Log
@@ -39,6 +40,19 @@ class ServerLocator(
 
         /** Cổng mặc định của signaling_server.py. */
         const val DEFAULT_PORT = 8765
+
+        /** Tiền tố tên dịch vụ mDNS của máy chủ chạy trên điện thoại (xem MdnsAdvertiser). */
+        const val PHONE_SERVICE_PREFIX = "BoDamPhone-"
+
+        /**
+         * Máy chủ tìm qua mDNS có phục vụ sự kiện [eventPin] không. Điện thoại làm máy chủ chỉ phục vụ đúng
+         * một sự kiện (bản ghi TXT "pin"; không có pin thì bỏ qua). Máy chủ khác (signaling_server.py trên
+         * laptop) phục vụ mọi mã nên luôn nhận.
+         */
+        fun servesEvent(server: DiscoveredServer, eventPin: String): Boolean {
+            if (!server.name.startsWith(PHONE_SERVICE_PREFIX)) return true
+            return server.pin != null && server.pin == eventPin
+        }
 
         const val PROBE_TIMEOUT_MS = 500                // Mỗi lần thử mở cổng một máy trong LAN
         private const val LAN_SERVER_TIMEOUT_MS = 1500  // Thử địa chỉ LAN đã biết
@@ -158,10 +172,21 @@ class ServerLocator(
      * nếu máy nào tìm thấy server LAN trước sẽ vào nhầm server khác và không thấy nhau.
      *
      * @param searchLan false = không tìm trong mạng LAN (người dùng nhập máy chủ riêng, hoặc tắt "Mạng nội bộ").
+     * @param excludeHosts các host bỏ qua khi tìm trong LAN (VD IP của chính máy này khi nó đang làm máy chủ,
+     *   kẻo mDNS/quét cổng thấy chính nó).
+     * @param eventPin mã sự kiện của máy này: bỏ qua điện thoại làm máy chủ cho sự kiện khác ([servesEvent]).
+     *   null = không lọc.
      * @return URL của máy chủ đang hoạt động, hoặc null nếu không thấy.
      */
-    suspend fun locate(candidates: List<String>, searchLan: Boolean = true): String? {
+    suspend fun locate(
+        candidates: List<String>,
+        searchLan: Boolean = true,
+        excludeHosts: Set<String> = emptySet(),
+        eventPin: String? = null
+    ): String? {
         for (url in candidates) {
+            // VD địa chỉ "lần trước" trùng IP của chính máy này (đang làm máy chủ): không phải máy chủ khác
+            if (hostOf(url) in excludeHosts) continue
             if (isServerAlive(url, lanProbe)) {
                 Log.d(TAG, "Máy chủ đang hoạt động: $url")
                 return url
@@ -171,22 +196,27 @@ class ServerLocator(
         if (!searchLan) return null
         // Quét LAN dùng cổng của địa chỉ LAN đã biết (nếu có), mặc định 8765
         val port = candidates.firstOrNull { isLanUrl(it) }?.let { portOf(it) } ?: DEFAULT_PORT
-        return locateOnLan(port)
+        return locateOnLan(port, excludeHosts, eventPin)
     }
 
     /** mDNS và quét cổng chạy song song; lấy kết quả đến trước. */
-    private suspend fun locateOnLan(port: Int): String? {
+    private suspend fun locateOnLan(port: Int, excludeHosts: Set<String> = emptySet(), eventPin: String? = null): String? {
         Log.d(TAG, "Tìm máy chủ trong mạng LAN (cổng $port)...")
         val found = withTimeoutOrNull(LAN_SEARCH_TIMEOUT_MS) {
             coroutineScope {
                 val result = CompletableDeferred<String>()
                 val mdnsJob = launch {
-                    mdns.serverFound.collect { server -> result.complete(server.wsUrl) }
+                    mdns.serverFound.collect { server ->
+                        if (server.host in excludeHosts) return@collect
+                        // Điện thoại của sự kiện khác: vào đó sẽ bị từ chối mã, và tách đôi sự kiện của mình
+                        if (eventPin != null && !servesEvent(server, eventPin)) return@collect
+                        result.complete(server.wsUrl)
+                    }
                 }
                 mdns.startDiscovery()
                 val scanJob = launch {
                     // Quét xong mà không thấy thì không làm gì: vẫn chờ mDNS tới hết thời gian
-                    scanLan(port)?.let { host -> result.complete("ws://$host:$port") }
+                    scanLan(port, excludeHosts)?.let { host -> result.complete("ws://$host:$port") }
                 }
                 try {
                     result.await()
@@ -203,12 +233,37 @@ class ServerLocator(
     }
 
     /**
+     * Chỉ tìm bằng mDNS (không quét cổng, đủ nhẹ để chạy định kỳ): máy chủ đầu tiên được [accept] nhận
+     * và thật sự sống ([isServerAlive]). Trả về URL, hoặc null nếu hết thời gian.
+     */
+    suspend fun findOnMdns(accept: (DiscoveredServer) -> Boolean): String? =
+        withTimeoutOrNull(LAN_SEARCH_TIMEOUT_MS) {
+            coroutineScope {
+                val result = CompletableDeferred<String>()
+                val mdnsJob = launch {
+                    mdns.serverFound.collect { server ->
+                        if (accept(server)) launch {
+                            if (isServerAlive(server.wsUrl, lanProbe)) result.complete(server.wsUrl)
+                        }
+                    }
+                }
+                mdns.startDiscovery()
+                try {
+                    result.await()
+                } finally {
+                    mdnsJob.cancel()
+                    mdns.stopDiscovery()
+                }
+            }
+        }
+
+    /**
      * Thử mở cổng trên mọi địa chỉ trong mạng LAN. [SCAN_PARALLELISM] "thợ" cùng lấy địa chỉ kế tiếp
      * từ danh sách; một thợ tìm thấy là tất cả dừng. (~254 địa chỉ × 0,5s / 64 thợ ≈ 2 giây.)
      */
     @OptIn(ExperimentalAtomicApi::class)
-    private suspend fun scanLan(port: Int): String? = withContext(Dispatchers.IO) {
-        val targets = lanProbe.lanScanTargets()
+    private suspend fun scanLan(port: Int, excludeHosts: Set<String>): String? = withContext(Dispatchers.IO) {
+        val targets = lanProbe.lanScanTargets().filter { it !in excludeHosts }
         if (targets.isEmpty()) return@withContext null
         Log.d(TAG, "Quét ${targets.size} địa chỉ LAN tìm cổng $port")
         val nextIndex = AtomicInt(0)

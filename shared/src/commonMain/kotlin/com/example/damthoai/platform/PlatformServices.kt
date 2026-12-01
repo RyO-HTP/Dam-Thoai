@@ -3,7 +3,8 @@ package com.example.damthoai.platform
 import kotlinx.coroutines.flow.Flow
 
 /** Máy chủ Signaling tìm thấy trong LAN qua mDNS/Bonjour. */
-data class DiscoveredServer(val name: String, val host: String, val port: Int) {
+/** [pin]: mã sự kiện trong bản ghi TXT (chỉ máy chủ trên điện thoại quảng bá; máy chủ Python thì null). */
+data class DiscoveredServer(val name: String, val host: String, val port: Int, val pin: String? = null) {
     val wsUrl: String get() = "ws://$host:$port"
 }
 
@@ -21,6 +22,9 @@ interface LanProbe {
 
     /** Các IPv4 cùng dải /24 với mạng LAN máy đang tham gia (trừ chính máy). */
     fun lanScanTargets(): List<String>
+
+    /** Các IPv4 nội bộ của chính máy này (để không nhận nhầm máy chủ do chính mình chạy). */
+    fun ownLanIps(): Set<String> = emptySet()
 }
 
 /** Báo khi đổi mạng (Wi-Fi <-> 4G) để chạy Seamless Handover. */
@@ -67,6 +71,8 @@ class PlatformServices(
      * địa chỉ sai và không thấy ai trong sự kiện.
      */
     val allowCustomServer: Boolean = false,
+    /** Cho điện thoại làm máy chủ Signaling (Android); null = nền tảng không hỗ trợ (iOS). */
+    val localServerHost: LocalServerHost? = null,
 ) {
     companion object {
         private var current: PlatformServices? = null

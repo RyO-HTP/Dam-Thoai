@@ -17,9 +17,8 @@ object AndroidLanProbe : LanProbe {
         false
     }
 
-    override fun lanScanTargets(): List<String> {
-        val targets = LinkedHashSet<String>()
-        val ownIps = mutableSetOf<String>()
+    override fun ownLanIps(): Set<String> {
+        val ips = LinkedHashSet<String>()
         val interfaces = runCatching { NetworkInterface.getNetworkInterfaces()?.toList() }.getOrNull().orEmpty()
         for (nif in interfaces) {
             if (runCatching { !nif.isUp || nif.isLoopback }.getOrDefault(true)) continue
@@ -27,11 +26,18 @@ object AndroidLanProbe : LanProbe {
             for (ia in nif.interfaceAddresses) {
                 val addr = ia.address as? Inet4Address ?: continue
                 if (!addr.isSiteLocalAddress) continue
-                val ip = addr.hostAddress ?: continue
-                ownIps += ip
-                val base = ip.substringBeforeLast('.')
-                for (i in 1..254) targets += "$base.$i"
+                ips += addr.hostAddress ?: continue
             }
+        }
+        return ips
+    }
+
+    override fun lanScanTargets(): List<String> {
+        val ownIps = ownLanIps()
+        val targets = LinkedHashSet<String>()
+        for (ip in ownIps) {
+            val base = ip.substringBeforeLast('.')
+            for (i in 1..254) targets += "$base.$i"
         }
         targets.removeAll(ownIps)
         return targets.toList()

@@ -127,7 +127,9 @@ class MdnsDiscoveryManager(context: Context) : ServerDiscovery {
                 val discovered = DiscoveredServer(
                     name = resolvedInfo.serviceName ?: "BoDamServer",
                     host = hostAddress,
-                    port = port
+                    port = port,
+                    // Mã sự kiện trong bản ghi TXT (chỉ điện thoại làm máy chủ mới có)
+                    pin = resolvedInfo.attributes?.get("pin")?.let { String(it, Charsets.UTF_8) }
                 )
                 _serverFound.tryEmit(discovered)
             }

@@ -81,6 +81,7 @@ kotlin {
             implementation(compose.uiTooling)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.java.websocket)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
