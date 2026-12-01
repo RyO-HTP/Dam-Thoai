@@ -156,4 +156,48 @@ class ServerLocatorTest {
         }
         assertEquals("ws://192.168.43.20:8765", found)
     }
+    @Test
+    fun timTrongLanBoQuaDienThoaiCuaSuKienKhac() {
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf(
+                DiscoveredServer("BoDamPhone-Galaxy", "192.168.43.50", 8765, pin = "999999"), // sự kiện khác
+                DiscoveredServer("BoDamPhone-Cu", "192.168.43.51", 8765),                    // không có pin
+                DiscoveredServer("BoDamPhone-Pixel", "192.168.43.52", 8765, pin = "123456")  // đúng sự kiện
+            )
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking { ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, eventPin = "123456") }
+        assertEquals("ws://192.168.43.52:8765", found)
+    }
+
+    @Test
+    fun timTrongLanVanNhanMayChuLaptop() {
+        val mdns = object : ServerDiscovery {
+            override val serverFound: Flow<DiscoveredServer> = flowOf(
+                DiscoveredServer("BoDamPhone-Galaxy", "192.168.43.50", 8765, pin = "999999"),
+                DiscoveredServer("BoDamServer", "192.168.43.20", 8765)
+            )
+            override fun startDiscovery() {}
+            override fun stopDiscovery() {}
+        }
+        val lan = object : LanProbe {
+            override fun isPortOpen(host: String, port: Int, timeoutMs: Int) = false
+            override fun lanScanTargets(): List<String> = emptyList()
+        }
+        val found = runBlocking { ServerLocator(mdns, lan).locate(emptyList(), searchLan = true, eventPin = "123456") }
+        assertEquals("ws://192.168.43.20:8765", found)
+    }
+
+    @Test
+    fun locMayChuTheoSuKien() {
+        assertTrue(ServerLocator.servesEvent(DiscoveredServer("BoDamServer", "192.168.43.20", 8765), "123456"))
+        assertTrue(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765, "123456"), "123456"))
+        assertFalse(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765, "999999"), "123456"))
+        assertFalse(ServerLocator.servesEvent(DiscoveredServer("BoDamPhone-A", "192.168.43.20", 8765), "123456"))
+    }
 }

@@ -150,7 +150,9 @@ Khi không có Internet và trong mạng không có máy chủ nào, điện tho
 2. Các máy còn lại vào hotspot đó.
 3. Chủ sự kiện mở app, vào sự kiện. Sau một lúc tìm máy chủ, màn **Kết nối** hiện "Máy này đang làm máy chủ · Không có Internet · N người đang kết nối".
 4. Các máy khác nhập PIN / quét QR như bình thường.
-5. Khi có Internet trở lại (Render dùng được), máy chủ trên điện thoại tự tắt trong khoảng 30 giây và mọi máy tự chuyển sang Render.
+5. Khi có Internet trở lại (Render dùng được), máy chủ trên điện thoại tự tắt sau khoảng 1 phút (phải thấy Render sống 2 lần kiểm tra liên tiếp, cách nhau 30 giây) và mọi máy tự chuyển sang Render.
+
+> **Cảnh báo — Wi-Fi chung KHÔNG có Internet:** chủ sự kiện phải **tắt dữ liệu di động** (hoặc tắt công tắc **Internet** trong màn **Kết nối**). Nếu không, điện thoại chủ sự kiện vẫn vào được Render qua 4G nên không tự làm máy chủ, còn các máy khác chỉ có Wi-Fi không Internet thì không tới được Render: sự kiện bị tách đôi, mọi người không thấy nhau.
 
 **Điều kiện và giới hạn**
 
@@ -160,6 +162,7 @@ Khi không có Internet và trong mạng không có máy chủ nào, điện tho
 - Mỗi điện thoại chỉ phục vụ **một sự kiện** (sự kiện của chủ). Dữ liệu chỉ nằm trong bộ nhớ.
 - Âm thanh đi thẳng giữa các máy trong mạng nội bộ (không cần STUN/TURN).
 - Nếu trong mạng có laptop chạy `signaling_server.py`, các máy ưu tiên dùng laptop.
+- Mỗi mạng chỉ nên có một sự kiện không có Internet. Các máy chỉ nhận điện thoại làm máy chủ cho đúng mã sự kiện của mình (qua mDNS), nhưng quét cổng khi mDNS bị chặn thì không phân biệt được sự kiện.
 
 **Kiểm tra trên 2 máy Android** (không SIM data, không Wi-Fi có Internet; máy A là chủ sự kiện bật hotspot, máy B vào hotspot). Ghi kết quả vào cột cuối:
 
@@ -170,7 +173,7 @@ Khi không có Internet và trong mạng không có máy chủ nào, điện tho
 | 3 | Giữ PTT hai chiều | Hai bên nghe tiếng | chưa thử |
 | 4 | A gọi khẩn cấp B | B rung, trả lời, nói được qua kênh SOS | chưa thử |
 | 5 | A tắt màn hình 2 phút | B vẫn nói/nghe được | chưa thử |
-| 6 | A bật dữ liệu di động | ≤ 60 giây cả A và B chuyển sang `wss://...onrender.com` | chưa thử |
+| 6 | A bật dữ liệu di động | ≤ 90 giây cả A và B chuyển sang `wss://...onrender.com` | chưa thử |
 | 7 | Lặp 1–3 khi B phát hotspot, A vào hotspot | Như 1–3 | chưa thử |
 | 8 | A thoát hẳn app rồi mở lại | A làm máy chủ lại, B tự nối lại | chưa thử |
 

@@ -43,7 +43,11 @@ class MdnsAdvertiser(context: Context) {
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(registeredService: NsdServiceInfo) {
-                registeredName = registeredService.serviceName
+                synchronized(this@MdnsAdvertiser) {
+                    // Báo muộn của lần đăng ký cũ (đã hủy) không được ghi đè tên của lần đăng ký hiện tại
+                    if (listener !== this) return
+                    registeredName = registeredService.serviceName
+                }
                 Log.d(TAG, "Đã phát sóng mDNS: ${registeredService.serviceName}")
             }
 
@@ -59,10 +63,12 @@ class MdnsAdvertiser(context: Context) {
                 Log.e(TAG, "Lỗi dừng phát sóng mDNS: mã lỗi $errorCode")
             }
         }
+        // Gán trước khi đăng ký: callback có thể tới ngay, và chỉ nhận callback của listener hiện tại
+        listener = l
         try {
             nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, l)
-            listener = l
         } catch (e: Exception) {
+            listener = null
             Log.e(TAG, "Lỗi khi gọi registerService: ${e.message}", e)
         }
     }

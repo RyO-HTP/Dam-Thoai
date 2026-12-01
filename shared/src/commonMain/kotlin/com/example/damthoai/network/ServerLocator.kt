@@ -41,6 +41,19 @@ class ServerLocator(
         /** Cổng mặc định của signaling_server.py. */
         const val DEFAULT_PORT = 8765
 
+        /** Tiền tố tên dịch vụ mDNS của máy chủ chạy trên điện thoại (xem MdnsAdvertiser). */
+        const val PHONE_SERVICE_PREFIX = "BoDamPhone-"
+
+        /**
+         * Máy chủ tìm qua mDNS có phục vụ sự kiện [eventPin] không. Điện thoại làm máy chủ chỉ phục vụ đúng
+         * một sự kiện (bản ghi TXT "pin"; không có pin thì bỏ qua). Máy chủ khác (signaling_server.py trên
+         * laptop) phục vụ mọi mã nên luôn nhận.
+         */
+        fun servesEvent(server: DiscoveredServer, eventPin: String): Boolean {
+            if (!server.name.startsWith(PHONE_SERVICE_PREFIX)) return true
+            return server.pin != null && server.pin == eventPin
+        }
+
         const val PROBE_TIMEOUT_MS = 500                // Mỗi lần thử mở cổng một máy trong LAN
         private const val LAN_SERVER_TIMEOUT_MS = 1500  // Thử địa chỉ LAN đã biết
         private const val SCAN_PARALLELISM = 64         // Số máy được thử cùng lúc khi quét mạng
@@ -161,12 +174,15 @@ class ServerLocator(
      * @param searchLan false = không tìm trong mạng LAN (người dùng nhập máy chủ riêng, hoặc tắt "Mạng nội bộ").
      * @param excludeHosts các host bỏ qua khi tìm trong LAN (VD IP của chính máy này khi nó đang làm máy chủ,
      *   kẻo mDNS/quét cổng thấy chính nó).
+     * @param eventPin mã sự kiện của máy này: bỏ qua điện thoại làm máy chủ cho sự kiện khác ([servesEvent]).
+     *   null = không lọc.
      * @return URL của máy chủ đang hoạt động, hoặc null nếu không thấy.
      */
     suspend fun locate(
         candidates: List<String>,
         searchLan: Boolean = true,
-        excludeHosts: Set<String> = emptySet()
+        excludeHosts: Set<String> = emptySet(),
+        eventPin: String? = null
     ): String? {
         for (url in candidates) {
             // VD địa chỉ "lần trước" trùng IP của chính máy này (đang làm máy chủ): không phải máy chủ khác
@@ -180,18 +196,21 @@ class ServerLocator(
         if (!searchLan) return null
         // Quét LAN dùng cổng của địa chỉ LAN đã biết (nếu có), mặc định 8765
         val port = candidates.firstOrNull { isLanUrl(it) }?.let { portOf(it) } ?: DEFAULT_PORT
-        return locateOnLan(port, excludeHosts)
+        return locateOnLan(port, excludeHosts, eventPin)
     }
 
     /** mDNS và quét cổng chạy song song; lấy kết quả đến trước. */
-    private suspend fun locateOnLan(port: Int, excludeHosts: Set<String> = emptySet()): String? {
+    private suspend fun locateOnLan(port: Int, excludeHosts: Set<String> = emptySet(), eventPin: String? = null): String? {
         Log.d(TAG, "Tìm máy chủ trong mạng LAN (cổng $port)...")
         val found = withTimeoutOrNull(LAN_SEARCH_TIMEOUT_MS) {
             coroutineScope {
                 val result = CompletableDeferred<String>()
                 val mdnsJob = launch {
                     mdns.serverFound.collect { server ->
-                        if (server.host !in excludeHosts) result.complete(server.wsUrl)
+                        if (server.host in excludeHosts) return@collect
+                        // Điện thoại của sự kiện khác: vào đó sẽ bị từ chối mã, và tách đôi sự kiện của mình
+                        if (eventPin != null && !servesEvent(server, eventPin)) return@collect
+                        result.complete(server.wsUrl)
                     }
                 }
                 mdns.startDiscovery()

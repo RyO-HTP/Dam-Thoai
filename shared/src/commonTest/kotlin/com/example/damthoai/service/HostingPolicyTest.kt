@@ -113,4 +113,51 @@ class HostingPolicyTest {
         assertFalse(HostingPolicy.isOwnServerUrl("ws://192.168.43.50:8765", ownIps))
         assertFalse(HostingPolicy.isOwnServerUrl("wss://damthoai-signaling.onrender.com", ownIps))
     }
+    // --- Đang làm máy chủ mà không còn được phép ---
+
+    @Test
+    fun duocPhepLamMayChu() {
+        assertTrue(HostingPolicy.hostingAllowed(isOrganizer = true, hasManualServer = false, lanEnabled = true, canHost = true))
+        assertFalse(HostingPolicy.hostingAllowed(isOrganizer = false, hasManualServer = false, lanEnabled = true, canHost = true))
+        assertFalse(HostingPolicy.hostingAllowed(isOrganizer = true, hasManualServer = true, lanEnabled = true, canHost = true))
+        assertFalse(HostingPolicy.hostingAllowed(isOrganizer = true, hasManualServer = false, lanEnabled = false, canHost = true))
+    }
+
+    @Test
+    fun tatMayChuKhiKhongConDuocPhep() {
+        assertTrue(HostingPolicy.shouldStopDisallowedHost(running = true, allowed = false))
+        assertFalse(HostingPolicy.shouldStopDisallowedHost(running = true, allowed = true))
+        assertFalse(HostingPolicy.shouldStopDisallowedHost(running = false, allowed = false))
+    }
+
+    // --- Nhường cho Render: cần 2 lần kiểm tra liên tiếp ---
+
+    @Test
+    fun renderSongHaiLanLienTiepMoiNhuong() {
+        var streak = 0
+        streak = HostingPolicy.nextCloudStreak(streak, cloudAlive = true)
+        assertFalse(HostingPolicy.shouldYieldToCloud(streak))
+        streak = HostingPolicy.nextCloudStreak(streak, cloudAlive = true)
+        assertTrue(HostingPolicy.shouldYieldToCloud(streak))
+    }
+
+    @Test
+    fun renderChapChonThiKhongNhuong() {
+        var streak = 0
+        for (alive in listOf(true, false, true, false, true)) {
+            streak = HostingPolicy.nextCloudStreak(streak, alive)
+            assertFalse(HostingPolicy.shouldYieldToCloud(streak), "alive=$alive")
+        }
+    }
+
+    // --- Đổi mã sự kiện khi máy chủ đang chạy ---
+
+    @Test
+    fun doiMaSuKienThiBatLaiMayChu() {
+        assertTrue(HostingPolicy.needsRestartForPin(running = true, hostedPin = "111111", currentPin = "222222"))
+        assertFalse(HostingPolicy.needsRestartForPin(running = true, hostedPin = "222222", currentPin = "222222"))
+        assertFalse(HostingPolicy.needsRestartForPin(running = false, hostedPin = "111111", currentPin = "222222"))
+        // Không biết mã đang phục vụ (nền tảng khác): không bật lại
+        assertFalse(HostingPolicy.needsRestartForPin(running = true, hostedPin = null, currentPin = "222222"))
+    }
 }

@@ -24,10 +24,35 @@ object HostingPolicy {
         lanEnabled: Boolean,
         canHost: Boolean,
         searchFoundNothing: Boolean
-    ): Boolean = isOrganizer && !hasManualServer && lanEnabled && canHost && searchFoundNothing
+    ): Boolean = hostingAllowed(isOrganizer, hasManualServer, lanEnabled, canHost) && searchFoundNothing
+
+    /** Máy này có được làm máy chủ không (bỏ qua chuyện đã tìm thấy máy chủ khác hay chưa). */
+    fun hostingAllowed(isOrganizer: Boolean, hasManualServer: Boolean, lanEnabled: Boolean, canHost: Boolean): Boolean =
+        isOrganizer && !hasManualServer && lanEnabled && canHost
+
+    /**
+     * Máy chủ trên máy này đang chạy nhưng không còn được phép (tắt "Mạng nội bộ", không còn là chủ sự kiện,
+     * vừa nhập máy chủ riêng): phải tắt, kẻo bỏ lại một máy chủ mồ côi giữ các máy khác.
+     */
+    fun shouldStopDisallowedHost(running: Boolean, allowed: Boolean): Boolean = running && !allowed
+
+    /**
+     * Máy chủ đang phục vụ mã [hostedPin] nhưng sự kiện hiện tại là [currentPin] (đổi PIN lúc máy chủ đang bật):
+     * phải bật lại cho mã mới. [hostedPin] null = nền tảng không cho biết, không làm gì.
+     */
+    fun needsRestartForPin(running: Boolean, hostedPin: String?, currentPin: String): Boolean =
+        running && hostedPin != null && hostedPin != currentPin
+
+    /** Số lần liên tiếp (mỗi [YIELD_CHECK_MS]) thấy Render sống thì mới nhường, tránh nhường qua lại khi mạng chập chờn. */
+    const val CLOUD_YIELD_CONFIRMATIONS = 2
+
+    /** Cập nhật chuỗi lần liên tiếp thấy Render sống: chết một lần là đếm lại từ đầu. */
+    fun nextCloudStreak(streak: Int, cloudAlive: Boolean): Int = if (cloudAlive) streak + 1 else 0
+
+    fun shouldYieldToCloud(streak: Int): Boolean = streak >= CLOUD_YIELD_CONFIRMATIONS
 
     /** Tiền tố tên dịch vụ mDNS của máy chủ chạy trên điện thoại (xem MdnsAdvertiser). */
-    const val PHONE_SERVICE_PREFIX = "BoDamPhone-"
+    const val PHONE_SERVICE_PREFIX = ServerLocator.PHONE_SERVICE_PREFIX
 
     /** Đang làm máy chủ: có nên tắt để nhường không. */
     fun shouldStopHosting(isOrganizer: Boolean, cloudAlive: Boolean, otherLanServerFound: Boolean): Boolean =
@@ -55,7 +80,6 @@ object HostingPolicy {
         val parts = server.host.split('.')
         if (parts.size != 4 || parts.any { p -> p.toIntOrNull()?.let { it in 0..255 } != true }) return false
         if (parts[0] == "127" || server.host in ownIps) return false
-        if (server.name.startsWith(PHONE_SERVICE_PREFIX)) return server.pin != null && server.pin == ourPin
-        return true
+        return ServerLocator.servesEvent(server, ourPin)
     }
 }
