@@ -23,6 +23,8 @@ class SignalingHostCore(
     internal val connOf = LinkedHashMap<String, Int>()
     internal val userOf = LinkedHashMap<Int, String>()
 
+    internal val floor = HostFloorControl(this, clock)
+
     /** Tăng mỗi lần một máy mở socket mới (xem "conn_id" trong handle_register). */
     private var connCounter = 0
 
@@ -45,9 +47,18 @@ class SignalingHostCore(
                 val userId = userOf[conn] ?: return emptyList()
                 routePeerMessage(userId, data)
             }
+            "ptt" -> userOf[conn]?.let { floor.relayPtt(it, data) } ?: emptyList()
+            "floor_request" -> userOf[conn]?.let { floor.request(it, data) } ?: emptyList()
+            "floor_release" -> userOf[conn]?.let { floor.release(it, channelOf(data)) } ?: emptyList()
+            "floor_keepalive" -> {
+                userOf[conn]?.let { floor.keepalive(it, channelOf(data)) }
+                emptyList()
+            }
             else -> emptyList()
         }
     }
+
+    private fun channelOf(data: JsonObject): String = data.str("channel_id")
 
     // signaling_server.py: signaling_handler (nhánh finally)
     fun onClose(conn: Int): List<HostOutbound> {
@@ -56,11 +67,12 @@ class SignalingHostCore(
         if (connOf[userId] != conn) return emptyList()
         connOf.remove(userId)
         val profile = profiles.remove(userId)
-        return notifyUserList(profile?.eventPin ?: "")
+        // Mất kết nối: báo danh sách rồi nhả lượt nói cho người khác (như Python)
+        return notifyUserList(profile?.eventPin ?: "") + floor.releaseAllOf(userId)
     }
 
     /** Gọi định kỳ (mỗi giây) cho các bộ đếm giờ; các task sau bổ sung. */
-    fun onTick(): List<HostOutbound> = emptyList()
+    fun onTick(): List<HostOutbound> = floor.watchdog()
 
     // ------------------------------------------------------------------
     // Hàm tiện ích
