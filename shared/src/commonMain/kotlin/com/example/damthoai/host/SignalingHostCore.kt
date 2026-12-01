@@ -28,6 +28,7 @@ class SignalingHostCore(
 
     internal val floor = HostFloorControl(this, clock)
     internal val admin = HostAdmin(this)
+    internal val emergency = HostEmergencyControl(this)
 
     /** Tăng mỗi lần một máy mở socket mới (xem "conn_id" trong handle_register). */
     private var connCounter = 0
@@ -56,6 +57,8 @@ class SignalingHostCore(
             "floor_release" -> userOf[conn]?.let { floor.release(it, channelOf(data)) } ?: emptyList()
             "set_seat" -> userOf[conn]?.let { admin.setSeat(it, data) } ?: emptyList()
             "kick" -> userOf[conn]?.let { admin.kick(it, data) } ?: emptyList()
+            "emergency" -> userOf[conn]?.let { emergency.send(it, data) } ?: emptyList()
+            "emergency_cancel" -> userOf[conn]?.let { emergency.cancel(it, data) } ?: emptyList()
             "floor_keepalive" -> {
                 userOf[conn]?.let { floor.keepalive(it, channelOf(data)) }
                 emptyList()
@@ -74,7 +77,8 @@ class SignalingHostCore(
         connOf.remove(userId)
         val profile = profiles.remove(userId)
         // Mất kết nối: báo danh sách rồi nhả lượt nói cho người khác (như Python)
-        return notifyUserList(profile?.eventPin ?: "") + floor.releaseAllOf(userId)
+        // Người phát cảnh báo rời đi: kết thúc cuộc gọi khẩn cấp của họ cho mọi máy nhận
+        return notifyUserList(profile?.eventPin ?: "") + floor.releaseAllOf(userId) + emergency.endAllFrom(userId)
     }
 
     /** Gọi định kỳ (mỗi giây) cho các bộ đếm giờ; các task sau bổ sung. */
@@ -84,15 +88,16 @@ class SignalingHostCore(
     // Hàm tiện ích
     // ------------------------------------------------------------------
 
-    /** Các kênh một người được nói (port `user_channels`; kênh khẩn cấp thêm ở task sau). */
+    /** Các kênh một người được nói (port `user_channels`, gồm kênh SOS đang mở). */
     internal fun channelsOf(userId: String): Set<String> {
         val p = profiles[userId]
         val group = p?.channelId?.ifEmpty { null } ?: TeamChannels.GENERAL_ID
-        return when (p?.teamRole?.ifEmpty { null } ?: "tv") {
+        val byRole = when (p?.teamRole?.ifEmpty { null } ?: "tv") {
             "ban" -> setOf(TeamChannels.COMMAND_ID)
             "nhom" -> setOf(TeamChannels.COMMAND_ID, group)
             else -> setOf(group)
         }
+        return byRole + emergency.sosChannelsOf(userId)
     }
 
     // signaling_server.py: members_of — ban tổ chức đứng đầu, sau đó sắp theo tên

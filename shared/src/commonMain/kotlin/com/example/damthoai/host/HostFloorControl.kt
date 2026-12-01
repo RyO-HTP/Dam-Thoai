@@ -85,6 +85,12 @@ internal class HostFloorControl(
         return core.broadcast(key.first, statePayload(key.second, null, reason = reason))
     }
 
+    // end_emergency: giải phóng lượt của một kênh bất kể ai đang giữ (kênh SOS khi cảnh báo kết thúc)
+    fun releaseChannel(pin: String, channelId: String, reason: String): List<HostOutbound> {
+        val holder = floors[pin to channelId] ?: return emptyList()
+        return releaseFloor(pin to channelId, holder.userId, reason)
+    }
+
     // handle_floor_keepalive
     fun keepalive(userId: String, channelId: String) {
         val pin = core.profiles[userId]?.eventPin ?: ""
