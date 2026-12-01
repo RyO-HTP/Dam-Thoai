@@ -1,5 +1,7 @@
 package com.example.damthoai.host
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -123,5 +125,25 @@ class AndroidLocalServerHostTest {
         } finally {
             host.stop()
         }
+    }
+
+    @Test
+    fun huyGiuaChungVanGiaiPhongCong() = runBlocking {
+        val host = newHost()
+        val port = freePort()
+        assertTrue(host.start(HostHarness.EVENT, port))
+        // Hủy stop() ngay khi vừa chạy: vẫn phải tắt hẳn máy chủ và giải phóng cổng
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { host.stop() }
+        job.cancel()
+        job.join()
+        assertFalse(host.running.value, "stop phải chạy tới cùng dù bị hủy")
+        assertTrue(host.start(HostHarness.EVENT, port), "mở lại cùng cổng")
+        // Hủy start() giữa chừng cũng không để lọt máy chủ giữ cổng
+        val job2 = launch(start = CoroutineStart.UNDISPATCHED) { host.start(HostHarness.EVENT, port) }
+        job2.cancel()
+        job2.join()
+        host.stop()
+        assertTrue(host.start(HostHarness.EVENT, port), "vẫn mở lại được")
+        host.stop()
     }
 }

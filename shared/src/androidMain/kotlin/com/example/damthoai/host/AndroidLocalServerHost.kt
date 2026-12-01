@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,9 +122,10 @@ class AndroidLocalServerHost(
         server.isReuseAddr = true
         server.connectionLostTimeout = 20
         server.start()
-        val ok = started.await()
+        // Không để bị hủy giữa chừng: nếu đã mở cổng mà mất tham chiếu thì cổng bị giữ mãi
+        val ok = withContext(NonCancellable) { started.await() }
         if (!ok) {
-            withContext(Dispatchers.IO) { runCatching { server.stop(0) } }
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { server.stop(0) } }
             return@withLock false
         }
         s.server = server
@@ -145,8 +147,8 @@ class AndroidLocalServerHost(
 
     override suspend fun stop() = lifecycle.withLock { stopLocked() }
 
-    private suspend fun stopLocked() {
-        val s = session ?: return
+    private suspend fun stopLocked() = withContext(NonCancellable) {
+        val s = session ?: return@withContext
         session = null
         try {
             unadvertise()
