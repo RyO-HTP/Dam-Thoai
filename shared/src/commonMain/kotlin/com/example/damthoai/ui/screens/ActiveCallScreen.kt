@@ -233,10 +233,9 @@ fun ActiveCallScreen(
                 onNavigateToPocket = onNavigateToPocketMode,
                 onNavigateToEmergency = onNavigateToEmergency,
                 speakerSelected = currentAudioRoute == AudioRoute.SPEAKER,
-                headsetSelected = currentAudioRoute == AudioRoute.HEADSET ||
-                        currentAudioRoute == AudioRoute.BLUETOOTH,
-                headsetEnabled = headsetRoute != null,
-                // Bấm để bật loa ngoài; bấm lần nữa để chuyển về tai nghe (nếu đang cắm) hoặc loa trong
+                // Chế độ tai nghe: tai nghe có dây / Bluetooth nếu đang cắm, không thì loa trong (áp sát tai)
+                headsetSelected = currentAudioRoute != AudioRoute.SPEAKER,
+                // Bấm để bật loa ngoài; bấm lần nữa để tắt (về tai nghe nếu đang cắm, không thì loa trong)
                 onSelectSpeaker = {
                     if (currentAudioRoute == AudioRoute.SPEAKER) {
                         AudioRouteGuard.userSelectRoute(headsetRoute ?: AudioRoute.EARPIECE)
@@ -245,7 +244,7 @@ fun ActiveCallScreen(
                     }
                 },
                 onSelectHeadset = {
-                    headsetRoute?.let(AudioRouteGuard::userSelectRoute)
+                    AudioRouteGuard.userSelectRoute(headsetRoute ?: AudioRoute.EARPIECE)
                 }
             )
         }

@@ -24,26 +24,21 @@ internal data class RouteDecision(
     val incident: AudioIncident?
 )
 
+/**
+ * Tai nghe (có dây / Bluetooth) rời ra: chuyển sang LOA NGOÀI và tiếp tục phát, không khoá tiếng,
+ * không cắt lượt nói. Trước đây guard tắt tiếng + về loa trong, người dùng tưởng app bị khoá.
+ */
+@Suppress("UNUSED_PARAMETER")
 internal fun decideOnOutputRemoved(
     userChoseSpeaker: Boolean,
     hadMicOpen: Boolean,
     deviceType: Int = 0
-): RouteDecision {
-    if (userChoseSpeaker) {
-        return RouteDecision(
-            shouldMuteOutput = false,
-            shouldForceReleaseMic = false,
-            targetRoute = AudioRoute.SPEAKER,
-            incident = null
-        )
-    }
-    return RouteDecision(
-        shouldMuteOutput = true,
-        shouldForceReleaseMic = hadMicOpen,
-        targetRoute = AudioRoute.EARPIECE,
-        incident = AudioIncident.HeadsetUnplugged(deviceType)
-    )
-}
+): RouteDecision = RouteDecision(
+    shouldMuteOutput = false,
+    shouldForceReleaseMic = false,
+    targetRoute = AudioRoute.SPEAKER,
+    incident = if (userChoseSpeaker) null else AudioIncident.HeadsetUnplugged(deviceType)
+)
 
 /**
  * Theo dõi tuyến đầu ra và ngăn tự chuyển âm thanh ra loa ngoài khi tai nghe bị ngắt.
@@ -53,8 +48,7 @@ internal fun decideOnOutputRemoved(
  * - TV3 chỉ yêu cầu đổi tuyến qua [userSelectRoute] và bind các StateFlow bên dưới.
  * - TV2 cài [AudioRouteController] qua [installController] để mute/unmute pipeline thật.
  *
- * Khi tai nghe rời, guard mute trước rồi chọn earpiece làm tuyến an toàn nếu có; nếu không,
- * đầu ra phải tiếp tục im lặng. Chỉ unmute khi người dùng chủ động chọn tuyến qua [userSelectRoute].
+ * Khi tai nghe rời, guard tự chuyển sang loa ngoài và tiếp tục phát (xem [decideOnOutputRemoved]).
  */
 object AndroidAudioRouteGuard : AudioRouteBackend {
 
@@ -350,7 +344,19 @@ object AndroidAudioRouteGuard : AudioRouteBackend {
         }
 
         val manager = synchronized(lock) { audioManager }
-        if (decision.targetRoute == AudioRoute.EARPIECE && availableRoutes.value.contains(AudioRoute.EARPIECE)) {
+        if (decision.targetRoute == AudioRoute.SPEAKER) {
+            // Đang trong phiên đàm thoại: chuyển tuyến THẬT ra loa ngoài (và bỏ khoá tiếng nếu có).
+            // Lúc rảnh chỉ cập nhật trạng thái; startAudioSession sẽ chọn loa ngoài khi vào kênh.
+            val inCall = manager?.mode == AudioManager.MODE_IN_COMMUNICATION
+            if (inCall) {
+                userSelectRoute(AudioRoute.SPEAKER)
+            } else {
+                synchronized(lock) {
+                    selectedRoute = null
+                    _currentRoute.value = AudioRoute.SPEAKER
+                }
+            }
+        } else if (decision.targetRoute == AudioRoute.EARPIECE && availableRoutes.value.contains(AudioRoute.EARPIECE)) {
             applySafeNonSpeakerRoute(manager)
             val routeController = synchronized(lock) { controller }
             runSafely(onError = { false }) {
